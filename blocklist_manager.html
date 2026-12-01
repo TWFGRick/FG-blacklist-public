@@ -272,10 +272,13 @@ async function ghSave(cat, rawValue, status, rawNote) {
 async function load() {
   state.rows.clear();
   let api = null;
-  try {
-    const r = await fetch("api/state", { cache: "no-store" });
-    if (r.ok) api = await r.json();
-  } catch { /* static hosting */ }
+  // manager_server.py only listens on loopback, so skip the probe on static hosting.
+  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+    try {
+      const r = await fetch("api/state", { cache: "no-store" });
+      if (r.ok) api = await r.json();
+    } catch { /* no local server */ }
+  }
   state.mode = api ? "local" : ghToken() ? "github" : "view";
   if (state.mode === "github") {
     try { api = await ghState(); } catch (e) { msg("GitHub " + e.message, true); state.mode = "view"; }
@@ -283,8 +286,10 @@ async function load() {
   state.admin = state.mode !== "view";
   try { state.local = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}"); } catch { state.local = {}; }
 
-  const texts = await Promise.all(SOURCES.map((s) =>
-    s.priv && state.mode === "github" ? ghGet(s.file).then((f) => f.text, () => null) : loadText(s.file)));
+  const texts = await Promise.all(SOURCES.map((s) => {
+    if (s.priv && state.mode === "view") return null;
+    return s.priv && state.mode === "github" ? ghGet(s.file).then((f) => f.text, () => null) : loadText(s.file);
+  }));
   const missing = [];
   SOURCES.forEach((s, i) => {
     if (texts[i] === null) { if (!s.priv || state.mode !== "view") missing.push(s.file); return; }
