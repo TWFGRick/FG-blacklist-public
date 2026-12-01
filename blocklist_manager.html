@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>黑白名單查詢與管理</title>
+<style>
+  :root { --bd:#d0d7de; --muted:#656d76; --ok:#1a7f37; --warn:#9a6700; --bad:#cf222e; }
+  body { font:14px/1.5 system-ui,"Noto Sans TC",sans-serif; margin:0; color:#1f2328; background:#f6f8fa; }
+  header { background:#fff; border-bottom:1px solid var(--bd); padding:12px 20px; }
+  h1 { margin:0 0 4px; font-size:18px; }
+  main { padding:16px 20px; }
+  #banner { padding:8px 12px; border-radius:6px; margin-top:8px; }
+  #banner.admin { background:#dafbe1; border:1px solid #4ac26b; }
+  #banner.view { background:#fff8c5; border:1px solid #d4a72c; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  input, select, button { font:inherit; padding:4px 8px; border:1px solid var(--bd); border-radius:6px; background:#fff; }
+  button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+  #q { flex:1; min-width:260px; }
+  table { border-collapse:collapse; width:100%; background:#fff; }
+  th, td { border:1px solid var(--bd); padding:4px 8px; text-align:left; vertical-align:middle; }
+  th { background:#eaeef2; position:sticky; top:0; }
+  td.val { font-family:ui-monospace,monospace; word-break:break-all; }
+  td.note input { width:100%; box-sizing:border-box; }
+  .s-派送 { color:var(--ok); } .s-停用 { color:var(--warn); } .s-誤判 { color:var(--bad); }
+  .muted { color:var(--muted); } .tag { font-size:12px; color:var(--muted); }
+  details { margin:12px 0; } #msg { min-height:1.5em; }
+  #msg.err { color:var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>黑白名單查詢與管理</h1>
+  <div class="muted">派送＝正常輸出到黑名單　停用＝暫時排除，之後確認　誤判＝確認誤判，永久排除</div>
+  <div id="banner" class="view">載入中…</div>
+  <details id="ghBox"><summary id="ghSum">GitHub 管理登入（可直接在網頁修改派送／停用／誤判）</summary>
+    <div class="bar" style="margin-top:8px">
+      <input id="ghTok" type="password" placeholder="Fine-grained token（FG-blocklist：Contents 讀寫）" size="48" autocomplete="off">
+      <label><input id="ghRemember" type="checkbox"> 記住此裝置</label>
+      <button id="ghLogin">登入</button>
+      <button id="ghLogout">登出</button>
+    </div>
+    <div class="muted">token 只存在此瀏覽器，直接呼叫 api.github.com 讀寫私人主倉的 Exclude_blocklist-*.csv，不經其他伺服器。</div>
+  </details>
+</header>
+<main>
+  <div class="bar">
+    <input id="q" type="search" placeholder="查詢 值 / 註解（IP 可輸入單一位址，會比對包含它的 CIDR）">
+    <select id="fCat"><option value="">全部類別</option><option>IP</option><option>Domain</option><option>SHA256</option></select>
+    <select id="fList"><option value="">全部清單</option><option>黑名單</option><option>第三方</option><option>白名單</option></select>
+    <select id="fStatus"><option value="">全部狀態</option><option>派送</option><option>停用</option><option>誤判</option></select>
+  </div>
+  <div id="msg"></div>
+  <details id="addBox"><summary>新增一筆（尚未在清單中的值，例如預先標記誤判）</summary>
+    <div class="bar" style="margin-top:8px">
+      <select id="aCat"><option>IP</option><option>Domain</option><option>SHA256</option></select>
+      <input id="aVal" placeholder="值" size="40">
+      <input id="aNote" placeholder="註解" size="40">
+      <select id="aStatus"><option>誤判</option><option>停用</option><option>派送</option></select>
+      <button id="aBtn">新增</button>
+    </div>
+  </details>
+  <div class="muted" id="count"></div>
+  <table>
+    <thead><tr><th>A 值</th><th>B 註解</th><th>C 類別</th><th>D 清單</th><th>E 狀態</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+</main>
+<script>
+"use strict";
+const CATS = ["IP", "Domain", "SHA256"];
+const STATUSES = ["派送", "停用", "誤判"];
+const MAX_ROWS = 500;
+const LOCAL_KEY = "blocklist-manager-local-v1";
+const TOKEN_KEY = "blocklist-manager-gh-token";
+const GH_REPO = "TWFGRick/FG-blocklist";
+const GH_BRANCH = "FG-blocklist";
+const EXCLUDE_FILES = { IP: "Exclude_blocklist-IP.csv", Domain: "Exclude_blocklist-Domain.csv", SHA256: "Exclude_blocklist-SHA256.csv" };
+const NOTES_FILE = "Notes_blocklist.json";
+// priv = only in the private main repo; read through the GitHub API when logged in.
+const SOURCES = [
+  { file: "blocklist-IP.csv", cat: "IP", list: "黑名單" },
+  { file: "blocklist-Domain.csv", cat: "Domain", list: "黑名單" },
+  { file: "blocklist-SHA256.csv", cat: "SHA256", list: "黑名單" },
+  { file: "blocklist-IP-ThirdParty.csv", cat: "IP", list: "第三方" },
+  { file: "blocklist-Domain-ThirdParty.csv", cat: "Domain", list: "第三方" },
+  { file: "blocklist-SHA256-ThirdParty.csv", cat: "SHA256", list: "第三方" },
+  { file: "Whitelist-IP.csv", cat: "IP", list: "白名單", priv: true },
+  { file: "Whitelist-Domain.csv", cat: "Domain", list: "白名單", priv: true },
+];
+const $ = (id) => document.getElementById(id);
+const state = { admin: false, mode: "view", rows: new Map(), local: {} };
+
+function keyOf(cat, v) {
+  v = v.trim();
+  if (cat === "SHA256") return v.toLowerCase();
+  if (cat === "Domain") return v.toLowerCase().replace(/\.+$/, "");
+  return v;
+}
+function splitLine(line) {
+  let t = line.trim().replace(/,$/, "").trim();
+  if (t.startsWith('"')) { const e = t.indexOf('"', 1); t = (e > 1 ? t.slice(1, e) : t.slice(1)).trim(); }
+  if (!t || t.startsWith("#")) return null;
+  const m = t.match(/^([^#,\t\s]+)\s*[,\t ]*(.*)$/);
+  if (!m) return null;
+  const note = m[2].split(/[#,\t]+/).map((s) => s.trim()).filter(Boolean).join(" ");
+  return { value: m[1], note };
+}
+function getRow(cat, value) {
+  const k = cat + "|" + keyOf(cat, value);
+  let r = state.rows.get(k);
+  if (!r) { r = { cat, value, lists: new Set(), status: "派送", date: "", note: "", srcNote: "" }; state.rows.set(k, r); }
+  return r;
+}
+function ipv4Int(s) {
+  const p = s.split(".");
+  if (p.length !== 4 || p.some((x) => !/^\d{1,3}$/.test(x) || +x > 255)) return null;
+  return ((+p[0] << 24) >>> 0) + (+p[1] << 16) + (+p[2] << 8) + +p[3];
+}
+function cidrContains(cidr, ip) {
+  const [base, bits] = cidr.split("/");
+  const b = ipv4Int(base), n = +bits;
+  if (b === null || !(n >= 0 && n <= 32)) return false;
+  const size = 2 ** (32 - n);
+  const start = Math.floor(b / size) * size;
+  return ip >= start && ip < start + size;
+}
+
+async function loadText(url) {
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    return r.ok ? await r.text() : null;
+  } catch { return null; }
+}
+// ---- GitHub API mode (static hosting such as GitHub Pages) ----
+function ghToken() { return sessionStorage.getItem(TOKEN_KEY) || localStorage.getItem(TOKEN_KEY) || ""; }
+function ghHeaders(token) {
+  return { Authorization: "Bearer " + (token || ghToken()), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+}
+function b64encode(text) {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function ghError(r, what) {
+  const hint = r.status === 401 ? "，token 無效或已過期" : (r.status === 403 || r.status === 404) ? "，token 權限不足" : "";
+  const e = new Error(`${what} 失敗（HTTP ${r.status}${hint}）`);
+  e.status = r.status;
+  return e;
+}
+async function ghGet(path) {
+  const url = `https://api.github.com/repos/${GH_REPO}/contents/${path}?ref=${GH_BRANCH}`;
+  const meta = await fetch(url, { headers: { ...ghHeaders(), Accept: "application/vnd.github.object" }, cache: "no-store" });
+  if (meta.status === 404) return { text: "", sha: null };
+  if (!meta.ok) throw ghError(meta, "讀取 " + path);
+  const sha = (await meta.json()).sha;
+  // Raw media type also works for files over 1 MB, where the JSON content field is empty.
+  const r = await fetch(url, { headers: { ...ghHeaders(), Accept: "application/vnd.github.raw" }, cache: "no-store" });
+  if (!r.ok) throw ghError(r, "讀取 " + path);
+  return { text: await r.text(), sha };
+}
+async function ghPut(path, text, sha, message) {
+  const body = { message, content: b64encode(text), branch: GH_BRANCH };
+  if (sha) body.sha = sha;
+  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/${path}`, {
+    method: "PUT", headers: { ...ghHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  if (!r.ok) throw ghError(r, "寫入 " + path);
+}
+function primaryToken(line) {
+  let t = line.trim().replace(/,+$/, "").trim();
+  if (t.startsWith('"')) { const e = t.indexOf('"', 1); t = (e > 1 ? t.slice(1, e) : t.slice(1)).trim(); }
+  if (!t || t.startsWith("#")) return "";
+  for (const sep of ["#", ",", "\t"]) if (t.includes(sep)) { t = t.split(sep, 1)[0].trim(); break; }
+  if (t.includes(" ")) t = t.split(/\s+/)[0];
+  return t.replace(/,+$/, "").trim();
+}
+function parseExcludeLine(line) {
+  const value = primaryToken(line);
+  if (!value) return null;
+  const i = line.indexOf("#");
+  const comment = i >= 0 ? line.slice(i) : "";
+  const m = comment.match(/^#\s*\[(停用|誤判)(?:\s+(\d{4}-\d{2}-\d{2}))?\]\s*(.*)$/);
+  if (m) return { value, status: m[1], date: m[2] || "", note: m[3].trim() };
+  // Untagged legacy lines were always permanent exclusions.
+  return { value, status: "誤判", date: "", note: comment.replace(/^#+/, "").trim() };
+}
+function parseNotes(text) {
+  let data = {};
+  try { data = text.trim() ? JSON.parse(text) : {}; } catch { data = {}; }
+  return Object.fromEntries(CATS.map((c) => [c, { ...(data[c] || {}) }]));
+}
+function notesJson(notes) {
+  const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
+  return JSON.stringify(Object.fromEntries([...CATS].sort().map((c) => [c, sorted(notes[c])])), null, 2) + "\n";
+}
+// Same rules as manager_server.save_entry.
+function applyExclude(text, cat, value, status, note, today) {
+  const lines = text.split(/\r?\n/);
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  const target = keyOf(cat, value);
+  let previous = null, slot = -1;
+  const out = [];
+  for (const line of lines) {
+    const tok = primaryToken(line);
+    if (!tok || keyOf(cat, tok) !== target) { out.push(line); continue; }
+    previous = previous || parseExcludeLine(line);
+    if (slot < 0) { slot = out.length; out.push(""); }
+  }
+  const entry = { status, date: "", note };
+  if (status !== "派送") {
+    entry.date = (previous && previous.status === status && previous.date) || today;
+    const nl = `${value} #[${status} ${entry.date}] ${note}`.trimEnd();
+    if (slot >= 0) out[slot] = nl; else out.push(nl);
+  } else if (slot >= 0) out.splice(slot, 1);
+  return { text: out.map((l) => l + "\n").join(""), entry };
+}
+function isIp(v) {
+  const parts = v.split("/");
+  if (parts.length > 2 || (parts.length === 2 && !/^\d{1,3}$/.test(parts[1]))) return false;
+  const bits = parts.length === 2 ? +parts[1] : null;
+  if (ipv4Int(parts[0]) !== null) return bits === null || bits <= 32;
+  return /^[0-9a-f:.]+$/i.test(parts[0]) && parts[0].includes(":") && (bits === null || bits <= 128);
+}
+function normalizeValue(cat, v) {
+  v = v.trim();
+  if (!v || /[\s#]/.test(v)) throw new Error("值不可為空，也不可含空白或 #");
+  if (cat === "SHA256") {
+    v = v.toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(v)) throw new Error("SHA256 必須為 64 字元十六進位");
+  } else if (cat === "Domain") {
+    v = v.toLowerCase().replace(/\.+$/, "");
+    if (!/^(\*\.)?[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/.test(v)) throw new Error("網域格式不正確");
+  } else if (!isIp(v)) throw new Error("IP/CIDR 格式不正確");
+  return v;
+}
+async function ghState() {
+  const exclude = {};
+  for (const cat of CATS) {
+    const { text } = await ghGet(EXCLUDE_FILES[cat]);
+    exclude[cat] = text.split(/\r?\n/).map(parseExcludeLine).filter(Boolean);
+  }
+  return { exclude, notes: parseNotes((await ghGet(NOTES_FILE)).text) };
+}
+async function ghSave(cat, rawValue, status, rawNote) {
+  const value = normalizeValue(cat, rawValue);
+  const note = rawNote.split(/\s+/).filter(Boolean).join(" ");
+  const today = new Date().toLocaleDateString("sv-SE");
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const ex = await ghGet(EXCLUDE_FILES[cat]);
+      const res = applyExclude(ex.text, cat, value, status, note, today);
+      if (res.text !== ex.text) await ghPut(EXCLUDE_FILES[cat], res.text, ex.sha, `manager: ${value} -> ${status}`);
+      const nf = await ghGet(NOTES_FILE);
+      const notes = parseNotes(nf.text);
+      const k = keyOf(cat, value);
+      if (status === "派送" && note) notes[cat][k] = note; else delete notes[cat][k];
+      const out = notesJson(notes);
+      const hasNotes = CATS.some((c) => Object.keys(notes[c]).length);
+      if ((nf.sha || hasNotes) && out !== nf.text) await ghPut(NOTES_FILE, out, nf.sha, `manager: note ${value}`);
+      return res.entry;
+    } catch (e) {
+      // 409/422 = a workflow committed in between; re-read once and retry.
+      if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
+      throw e;
+    }
+  }
+}
+
+async function load() {
+  state.rows.clear();
+  let api = null;
+  try {
+    const r = await fetch("api/state", { cache: "no-store" });
+    if (r.ok) api = await r.json();
+  } catch { /* static hosting */ }
+  state.mode = api ? "local" : ghToken() ? "github" : "view";
+  if (state.mode === "github") {
+    try { api = await ghState(); } catch (e) { msg("GitHub " + e.message, true); state.mode = "view"; }
+  }
+  state.admin = state.mode !== "view";
+  try { state.local = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}"); } catch { state.local = {}; }
+
+  const texts = await Promise.all(SOURCES.map((s) =>
+    s.priv && state.mode === "github" ? ghGet(s.file).then((f) => f.text, () => null) : loadText(s.file)));
+  const missing = [];
+  SOURCES.forEach((s, i) => {
+    if (texts[i] === null) { if (!s.priv || state.mode !== "view") missing.push(s.file); return; }
+    for (const line of texts[i].split(/\r?\n/)) {
+      const p = splitLine(line);
+      if (!p) continue;
+      const r = getRow(s.cat, p.value);
+      r.lists.add(s.list);
+      if (s.list === "白名單" && p.note) r.srcNote = p.note;
+    }
+  });
+
+  if (api) {
+    for (const cat of CATS) {
+      for (const e of api.exclude[cat] || []) {
+        const r = getRow(cat, e.value);
+        Object.assign(r, { status: e.status, date: e.date, note: e.note });
+      }
+      for (const [k, note] of Object.entries(api.notes[cat] || {})) {
+        const r = state.rows.get(cat + "|" + k);
+        if (r && r.status === "派送") r.note = note;
+      }
+    }
+  } else {
+    for (const [k, v] of Object.entries(state.local)) {
+      const r = state.rows.get(k);
+      if (r) Object.assign(r, { status: v.status, note: v.note });
+    }
+  }
+
+  const b = $("banner");
+  b.className = state.admin ? "admin" : "view";
+  b.textContent = {
+    local: "本機管理模式：儲存會寫入主倉庫的 Exclude_blocklist-*.csv，commit/push 後才會實際生效。",
+    github: `GitHub 管理模式（${GH_REPO}）：儲存會直接 commit 到私人主倉，workflow 自動套用並發布到公開倉。`,
+    view: "唯讀檢視模式：未登入，只能查詢黑名單與第三方清單；狀態與註解只存在本機瀏覽器，不影響派送。登入 GitHub 後可查詢白名單並直接修改。",
+  }[state.mode];
+  $("addBox").hidden = !state.admin;
+  $("ghBox").hidden = state.mode === "local";
+  $("ghSum").textContent = state.mode === "github" ? "GitHub 已登入（展開可登出）" : "GitHub 管理登入（可直接在網頁修改派送／停用／誤判）";
+  if (missing.length) msg("無法讀取：" + missing.join("、"), true);
+  render();
+}
+
+function msg(text, err) { const m = $("msg"); m.textContent = text; m.className = err ? "err" : ""; }
+
+function matches(r, q, qIp) {
+  if (!q) return true;
+  const hay = (r.value + " " + r.note + " " + r.srcNote).toLowerCase();
+  if (hay.includes(q)) return true;
+  return qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp);
+}
+function render() {
+  const q = $("q").value.trim().toLowerCase();
+  const qIp = ipv4Int(q);
+  const fc = $("fCat").value, fl = $("fList").value, fs = $("fStatus").value;
+  const order = { 停用: 0, 誤判: 1, 派送: 2 };
+  const hits = [];
+  for (const r of state.rows.values()) {
+    const isWhite = r.lists.has("白名單");
+    const status = isWhite && r.lists.size === 1 ? "" : r.status;
+    if (fc && r.cat !== fc) continue;
+    if (fl && !r.lists.has(fl) && !(fl === "黑名單" && r.status !== "派送" && !r.lists.size)) continue;
+    if (fs && status !== fs) continue;
+    if (!matches(r, q, qIp)) continue;
+    hits.push(r);
+  }
+  hits.sort((a, b) => (order[a.status] - order[b.status]) || a.cat.localeCompare(b.cat) || a.value.localeCompare(b.value));
+  $("count").textContent = `符合 ${hits.length} 筆` + (hits.length > MAX_ROWS ? `，僅顯示前 ${MAX_ROWS} 筆，請縮小查詢條件` : "");
+
+  const tbody = $("rows");
+  tbody.replaceChildren();
+  for (const r of hits.slice(0, MAX_ROWS)) tbody.appendChild(rowEl(r));
+}
+function rowEl(r) {
+  const tr = document.createElement("tr");
+  const td = (cls, child) => { const c = document.createElement("td"); if (cls) c.className = cls; if (child) c.append(child); tr.appendChild(c); return c; };
+  td("val", r.value);
+
+  const note = document.createElement("input");
+  note.value = r.note || r.srcNote;
+  note.disabled = r.lists.has("白名單") && r.lists.size === 1;
+  td("note", note);
+
+  td("", r.cat);
+  const listTxt = [...r.lists].join("、") || (r.status === "派送" ? "（待下次更新加回）" : "（已排除，不在清單中）");
+  const dl = td("", listTxt);
+  if (r.date) { const t = document.createElement("div"); t.className = "tag"; t.textContent = "標記日期 " + r.date; dl.appendChild(t); }
+
+  const sel = document.createElement("select");
+  const btn = document.createElement("button");
+  btn.textContent = "儲存";
+  btn.disabled = true;
+  if (note.disabled) {
+    td("muted", "白名單（來源 OneDrive，不可在此編輯）");
+    td("", "");
+    return tr;
+  }
+  for (const s of STATUSES) { const o = document.createElement("option"); o.textContent = s; sel.appendChild(o); }
+  sel.value = r.status;
+  sel.className = "s-" + r.status;
+  td("", sel);
+  td("", btn);
+  const dirty = () => { btn.disabled = false; };
+  sel.addEventListener("change", dirty);
+  note.addEventListener("input", dirty);
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    const ok = await save(r, sel.value, note.value);
+    if (!ok) btn.disabled = false;
+  });
+  return tr;
+}
+
+async function save(r, status, note) {
+  if (state.mode === "github") {
+    msg("提交中…");
+    try {
+      Object.assign(r, await ghSave(r.cat, r.value, status, note));
+    } catch (e) { msg(e.message, true); return false; }
+    msg(`已提交到 GitHub：${r.value} → ${status}。workflow 會自動套用並發布到公開倉（約 1–3 分鐘），FortiGate 依 Refresh Rate 更新。`);
+  } else if (state.admin) {
+    try {
+      const res = await fetch("api/save", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ category: r.cat, value: r.value, status, note }),
+      });
+      const data = await res.json();
+      if (!res.ok) { msg(data.error || "儲存失敗", true); return false; }
+      Object.assign(r, { status: data.entry.status, date: data.entry.date, note: data.entry.note });
+    } catch { msg("無法連線到 manager_server.py", true); return false; }
+    msg(status === "派送"
+      ? `已儲存：${r.value} 改回派送（Exclude 已移除；來源會在下次排程更新時加回）。請 commit/push。`
+      : `已儲存：${r.value} → ${status}。請 commit/push 後生效。`);
+  } else {
+    const k = r.cat + "|" + keyOf(r.cat, r.value);
+    if (status === "派送" && !note.trim()) delete state.local[k]; else state.local[k] = { status, note: note.trim() };
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(state.local));
+    Object.assign(r, { status, note: note.trim() });
+    msg(`已存在本機瀏覽器（僅註解，不影響派送）：${r.value}`);
+  }
+  render();
+  return true;
+}
+$("ghLogin").addEventListener("click", async () => {
+  const token = $("ghTok").value.trim();
+  if (!token) return msg("請輸入 token", true);
+  try {
+    const r = await fetch(`https://api.github.com/repos/${GH_REPO}`, { headers: ghHeaders(token), cache: "no-store" });
+    if (!r.ok) throw ghError(r, "登入");
+    const j = await r.json();
+    if (!(j.permissions && j.permissions.push)) throw new Error("此 token 沒有 " + GH_REPO + " 的寫入權限");
+  } catch (e) { return msg(e.message, true); }
+  ($("ghRemember").checked ? localStorage : sessionStorage).setItem(TOKEN_KEY, token);
+  $("ghTok").value = "";
+  msg("已登入，重新載入資料…");
+  await load();
+});
+$("ghLogout").addEventListener("click", async () => {
+  sessionStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(TOKEN_KEY);
+  msg("已登出");
+  await load();
+});
+
+$("aBtn").addEventListener("click", async () => {
+  const cat = $("aCat").value, value = $("aVal").value.trim();
+  if (!value) return msg("請輸入值", true);
+  const r = getRow(cat, value);
+  if (await save(r, $("aStatus").value, $("aNote").value)) { $("aVal").value = ""; $("aNote").value = ""; }
+});
+let timer;
+for (const id of ["q", "fCat", "fList", "fStatus"]) {
+  $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 150); });
+}
+load();
+</script>
+</body>
+</html>
