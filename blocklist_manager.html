@@ -272,8 +272,8 @@ async function ghSave(cat, rawValue, status, rawNote) {
 async function load() {
   state.rows.clear();
   let api = null;
-  // manager_server.py only listens on loopback, so skip the probe on static hosting.
-  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) {
+  // manager_server.py runs on loopback or a Codespaces forwarded port; skip the probe on GitHub Pages.
+  if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) || location.hostname.endsWith(".app.github.dev")) {
     try {
       const r = await fetch("api/state", { cache: "no-store" });
       if (r.ok) api = await r.json();
@@ -286,9 +286,13 @@ async function load() {
   state.admin = state.mode !== "view";
   try { state.local = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}"); } catch { state.local = {}; }
 
-  const texts = await Promise.all(SOURCES.map((s) => {
+  const fromGh = (file) => ghGet(file).then((f) => f.text, () => null);
+  const texts = await Promise.all(SOURCES.map(async (s) => {
     if (s.priv && state.mode === "view") return null;
-    return s.priv && state.mode === "github" ? ghGet(s.file).then((f) => f.text, () => null) : loadText(s.file);
+    if (s.priv && state.mode === "github") return fromGh(s.file);
+    // Opened outside Pages/local server (e.g. file:// from the main repo): read from the main repo via API.
+    const t = await loadText(s.file);
+    return t === null && state.mode === "github" ? fromGh(s.file) : t;
   }));
   const missing = [];
   SOURCES.forEach((s, i) => {
@@ -298,7 +302,8 @@ async function load() {
       if (!p) continue;
       const r = getRow(s.cat, p.value);
       r.lists.add(s.list);
-      if (s.list === "白名單" && p.note) r.srcNote = p.note;
+      // Keep every # comment from the source files so they show up and are searchable.
+      if (p.note && !r.srcNote.split(" | ").includes(p.note)) r.srcNote = r.srcNote ? r.srcNote + " | " + p.note : p.note;
     }
   });
 
@@ -371,6 +376,7 @@ function rowEl(r) {
 
   const note = document.createElement("input");
   note.value = r.note || r.srcNote;
+  if (r.srcNote) note.title = "來源檔註解：" + r.srcNote;
   note.disabled = r.lists.has("白名單") && r.lists.size === 1;
   td("note", note);
 
