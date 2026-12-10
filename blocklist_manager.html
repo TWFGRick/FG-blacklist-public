@@ -23,7 +23,16 @@
   th { background:#eaeef2; position:sticky; top:0; }
   td.val { font-family:ui-monospace,monospace; word-break:break-all; }
   td.note input { width:100%; box-sizing:border-box; }
-  .s-派送 { color:var(--ok); } .s-停用 { color:var(--warn); } .s-誤判 { color:var(--bad); }
+  .s-派送 { color:var(--ok); background:#dafbe1; } .s-停用 { color:var(--warn); background:#fff8c5; } .s-誤判 { color:var(--bad); background:#ffebe9; }
+  .c-IP { background:#ddf4ff; } .c-Domain { background:#fbefff; } .c-SHA256 { background:#fff1e5; }
+  .l-黑名單 { background:#ffebe9; } .l-第三方 { background:#eaeef2; } .l-白名單 { background:#dafbe1; }
+  tr.c-IP td.val { border-left:4px solid #0969da; } tr.c-Domain td.val { border-left:4px solid #8250df; } tr.c-SHA256 td.val { border-left:4px solid #bc4c00; }
+  tr.c-IP { background:#f5fbff; } tr.c-Domain { background:#fcf7ff; } tr.c-SHA256 { background:#fffaf5; }
+  .badge { display:inline-block; padding:0 6px; margin:1px 2px; border-radius:10px; border:1px solid var(--bd); }
+  select.s-派送, select.s-停用, select.s-誤判, select.c-IP, select.c-Domain, select.c-SHA256, select.l-黑名單, select.l-第三方, select.l-白名單 { font-weight:600; }
+  .legend { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; font-size:13px; }
+  .hint { padding:8px 12px; border-radius:6px; background:#ffebe9; border:1px solid #ff8182; margin:8px 0; }
+  input.need { border-color:var(--bad); background:#fff5f5; }
   .muted { color:var(--muted); } .tag { font-size:12px; color:var(--muted); }
   details { margin:12px 0; } #msg { min-height:1.5em; }
   #msg.err { color:var(--bad); }
@@ -47,17 +56,23 @@
 <main>
   <div class="bar">
     <input id="q" type="search" placeholder="查詢 值 / 註解（IP 可輸入單一位址，會比對包含它的 CIDR）">
-    <select id="fCat"><option value="">全部類別</option><option>IP</option><option>Domain</option><option>SHA256</option></select>
-    <select id="fList"><option value="">全部清單</option><option>黑名單</option><option>第三方</option><option>白名單</option></select>
-    <select id="fStatus"><option value="">全部狀態</option><option>派送</option><option>停用</option><option>誤判</option></select>
+    <select id="fCat" data-prefix="c-"><option value="">全部類別</option><option class="c-IP">IP</option><option class="c-Domain">Domain</option><option class="c-SHA256">SHA256</option></select>
+    <select id="fList" data-prefix="l-"><option value="">全部清單</option><option class="l-黑名單">黑名單</option><option class="l-第三方">第三方</option><option class="l-白名單">白名單</option></select>
+    <select id="fStatus" data-prefix="s-"><option value="">全部狀態</option><option class="s-派送">派送</option><option class="s-停用">停用</option><option class="s-誤判">誤判</option></select>
   </div>
+  <div class="legend">
+    類別：<span class="badge c-IP">IP</span><span class="badge c-Domain">Domain</span><span class="badge c-SHA256">SHA256</span>
+    　清單：<span class="badge l-黑名單">黑名單</span><span class="badge l-第三方">第三方</span><span class="badge l-白名單">白名單</span>
+    　狀態：<span class="badge s-派送">派送</span><span class="badge s-停用">停用</span><span class="badge s-誤判">誤判</span>
+  </div>
+  <div class="hint"><b>誤判說明：</b>狀態選「誤判」並按「儲存」，會把該筆寫入排除名單（Exclude_blocklist-*.csv），之後每次更新都會從黑名單移除，來源無法再加回。<b>請務必在 B 註解欄輸入說明</b>（例如：浮動行動網路、員工住家、合作廠商），方便日後查核；未填註解無法儲存誤判。</div>
   <div id="msg"></div>
   <details id="addBox"><summary>新增一筆（尚未在清單中的值，例如預先標記誤判）</summary>
     <div class="bar" style="margin-top:8px">
-      <select id="aCat"><option>IP</option><option>Domain</option><option>SHA256</option></select>
+      <select id="aCat" data-prefix="c-" class="c-IP"><option class="c-IP">IP</option><option class="c-Domain">Domain</option><option class="c-SHA256">SHA256</option></select>
       <input id="aVal" placeholder="值" size="40">
-      <input id="aNote" placeholder="註解" size="40">
-      <select id="aStatus"><option>誤判</option><option>停用</option><option>派送</option></select>
+      <input id="aNote" placeholder="註解（誤判必填，說明原因）" size="40">
+      <select id="aStatus" data-prefix="s-" class="s-誤判"><option class="s-誤判">誤判</option><option class="s-停用">停用</option><option class="s-派送">派送</option></select>
       <button id="aBtn">新增</button>
     </div>
   </details>
@@ -371,7 +386,9 @@ function render() {
 }
 function rowEl(r) {
   const tr = document.createElement("tr");
+  tr.className = "c-" + r.cat;
   const td = (cls, child) => { const c = document.createElement("td"); if (cls) c.className = cls; if (child) c.append(child); tr.appendChild(c); return c; };
+  const badge = (cls, text) => { const s = document.createElement("span"); s.className = "badge " + cls; s.textContent = text; return s; };
   td("val", r.value);
 
   const note = document.createElement("input");
@@ -380,9 +397,10 @@ function rowEl(r) {
   note.disabled = r.lists.has("白名單") && r.lists.size === 1;
   td("note", note);
 
-  td("", r.cat);
-  const listTxt = [...r.lists].join("、") || (r.status === "派送" ? "（待下次更新加回）" : "（已排除，不在清單中）");
-  const dl = td("", listTxt);
+  td("", badge("c-" + r.cat, r.cat));
+  const dl = td("");
+  if (r.lists.size) for (const l of r.lists) dl.appendChild(badge("l-" + l, l));
+  else dl.append(r.status === "派送" ? "（待下次更新加回）" : "（已排除，不在清單中）");
   if (r.date) { const t = document.createElement("div"); t.className = "tag"; t.textContent = "標記日期 " + r.date; dl.appendChild(t); }
 
   const sel = document.createElement("select");
@@ -399,10 +417,16 @@ function rowEl(r) {
   sel.className = "s-" + r.status;
   td("", sel);
   td("", btn);
-  const dirty = () => { btn.disabled = false; };
+  const dirty = () => {
+    btn.disabled = false;
+    sel.className = "s-" + sel.value;
+    note.classList.toggle("need", sel.value === "誤判" && !note.value.trim());
+    if (sel.value === "誤判") note.placeholder = "請輸入誤判原因（必填）";
+  };
   sel.addEventListener("change", dirty);
   note.addEventListener("input", dirty);
   btn.addEventListener("click", async () => {
+    if (sel.value === "誤判" && !note.value.trim()) { note.classList.add("need"); note.focus(); return msg("選擇「誤判」會寫入排除名單，請先在註解欄輸入說明", true); }
     btn.disabled = true;
     const ok = await save(r, sel.value, note.value);
     if (!ok) btn.disabled = false;
@@ -464,12 +488,17 @@ $("ghLogout").addEventListener("click", async () => {
 $("aBtn").addEventListener("click", async () => {
   const cat = $("aCat").value, value = $("aVal").value.trim();
   if (!value) return msg("請輸入值", true);
+  if ($("aStatus").value === "誤判" && !$("aNote").value.trim()) { $("aNote").classList.add("need"); return msg("選擇「誤判」會寫入排除名單，請先在註解欄輸入說明", true); }
+  $("aNote").classList.remove("need");
   const r = getRow(cat, value);
   if (await save(r, $("aStatus").value, $("aNote").value)) { $("aVal").value = ""; $("aNote").value = ""; }
 });
 let timer;
 for (const id of ["q", "fCat", "fList", "fStatus"]) {
   $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 150); });
+}
+for (const s of document.querySelectorAll("select[data-prefix]")) {
+  s.addEventListener("change", () => { s.className = s.value ? s.dataset.prefix + s.value : ""; });
 }
 load();
 </script>
