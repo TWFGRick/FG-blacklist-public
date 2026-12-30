@@ -27,6 +27,7 @@
   thead tr.filters input, thead tr.filters select { width:100%; box-sizing:border-box; padding:2px 4px; font-size:12px; min-width:60px; }
   th .arrow { color:var(--muted); font-size:11px; }
   td.val { font-family:ui-monospace,monospace; word-break:break-all; }
+  td.no { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
   td.note input { width:100%; box-sizing:border-box; min-width:160px; }
   td.cmp { font-size:12px; white-space:nowrap; }
   .s-派送 { color:var(--ok); background:#dafbe1; } .s-停用 { color:var(--bad); background:#ffebe9; } .s-誤判 { color:var(--warn); background:#fff8c5; }
@@ -124,6 +125,7 @@
   <table>
     <thead>
       <tr id="heads">
+        <th data-col="no" title="在目前查詢／篩選／排序結果中的第幾筆">#</th>
         <th data-col="sel" title="選取本頁"><input type="checkbox" id="selPage"></th>
         <th data-col="value">A 值 <span class="arrow"></span></th>
         <th data-col="note">B 註解 <span class="arrow"></span></th>
@@ -135,6 +137,7 @@
         <th data-col="remark">H 比對備註 <span class="arrow"></span></th>
       </tr>
       <tr class="filters">
+        <th></th>
         <th></th>
         <th><input data-f="value" placeholder="篩選值"></th>
         <th><input data-f="note" placeholder="篩選註解"></th>
@@ -589,11 +592,11 @@ function render() {
   $("selAll").textContent = `選取全部符合的 ${hits.length} 筆`;
 
   const tbody = $("rows");
-  tbody.replaceChildren(...hits.slice(0, size).map(rowEl));
+  tbody.replaceChildren(...hits.slice(0, size).map((r, i) => rowEl(r, i + 1)));
   $("selPage").checked = false;
   updateBars();
 }
-function rowEl(r) {
+function rowEl(r, no) {
   const k = rowKey(r);
   const v = view(r);
   const white = isWhiteOnly(r);
@@ -607,6 +610,7 @@ function rowEl(r) {
   cb.checked = state.selected.has(k);
   cb.disabled = white;
   cb.addEventListener("change", () => { if (cb.checked) state.selected.add(k); else state.selected.delete(k); tr.classList.toggle("sel", cb.checked); updateBars(); });
+  td("no", String(no));
   td("", cb);
   td("val", r.value);
 
@@ -765,7 +769,7 @@ $("selPage").addEventListener("change", () => {
   $("selPage").checked = keep;
 });
 for (const th of document.querySelectorAll("#heads th[data-col]")) {
-  if (th.dataset.col === "sel") continue;
+  if (th.dataset.col === "sel" || th.dataset.col === "no") continue;
   th.addEventListener("click", () => {
     const col = th.dataset.col;
     state.sort = state.sort.col === col ? (state.sort.dir > 0 ? { col, dir: -1 } : { col: "", dir: 1 }) : { col, dir: 1 };
