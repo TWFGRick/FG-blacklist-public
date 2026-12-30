@@ -27,6 +27,11 @@
   thead tr.filters input, thead tr.filters select { width:100%; box-sizing:border-box; padding:2px 4px; font-size:12px; min-width:60px; }
   th .arrow { color:var(--muted); font-size:11px; }
   td.val { font-family:ui-monospace,monospace; word-break:break-all; }
+  .pager { display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin:6px 0; }
+  .pager button { min-width:2.4em; padding:2px 8px; }
+  .pager button.cur { background:#0969da; color:#fff; border-color:#0969da; font-weight:600; }
+  .pager input { width:5em; padding:2px 4px; }
+  .pager .gap { color:var(--muted); padding:0 2px; }
   td.no { text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
   td.note input { width:100%; box-sizing:border-box; min-width:160px; }
   td.cmp { font-size:12px; white-space:nowrap; }
@@ -50,6 +55,20 @@
   .panel { background:#fff; border:1px solid var(--bd); border-radius:6px; padding:8px 12px; margin-bottom:8px; }
   #pendingBar { position:sticky; top:0; z-index:5; background:#fff8c5; border:1px solid #d4a72c; }
   #batchBar { background:#ddf4ff; border-color:#54aeff; }
+  .fbtn { padding:0 5px; margin-left:4px; font-size:11px; border-radius:4px; line-height:1.4; }
+  .fbtn.on { background:#0969da; color:#fff; border-color:#0969da; }
+  #fpop { position:absolute; z-index:30; background:#fff; border:1px solid var(--bd); border-radius:8px; box-shadow:0 8px 24px rgba(140,149,159,.4); padding:10px; width:320px; font-size:13px; }
+  #fpop h3 { margin:0 0 6px; font-size:14px; }
+  #fpop .row { display:flex; gap:4px; align-items:center; margin:4px 0; flex-wrap:wrap; }
+  #fpop .row > select { flex:0 0 auto; } #fpop .row > input[type=text] { flex:1; min-width:80px; }
+  #fpop .chk { max-height:240px; overflow:auto; border:1px solid var(--bd); border-radius:6px; padding:4px 6px; margin:4px 0; }
+  #fpop .chk label { display:flex; gap:4px; white-space:nowrap; }
+  #fpop .chk label span { overflow:hidden; text-overflow:ellipsis; flex:1; }
+  #fpop .chk label em { color:var(--muted); font-style:normal; }
+  #fpop hr { border:0; border-top:1px solid var(--bd); margin:8px 0; }
+  #fpop .foot { display:flex; justify-content:flex-end; gap:6px; margin-top:6px; }
+  .chip { display:inline-flex; gap:4px; align-items:center; background:#ddf4ff; border:1px solid #54aeff; border-radius:12px; padding:0 4px 0 8px; font-size:12px; }
+  .chip button { border:0; background:none; padding:0 4px; color:var(--bad); font-weight:700; }
 </style>
 </head>
 <body>
@@ -83,13 +102,17 @@
     <input id="q" type="search" placeholder="全文查詢：值／註解／國別／通報來源（IP 可輸入單一位址，會比對包含它的 CIDR）">
     <label>每頁 <select id="pageSize"><option>100</option><option selected>500</option><option>2000</option><option>5000</option></select></label>
     <button id="exportBtn">匯出 CSV（目前篩選結果）</button>
-    <button id="clearFilters">清除篩選</button>
+    <button id="clearFilters">清除全部篩選</button>
+    <select id="viewSel" title="已儲存的篩選檢視（存在此瀏覽器）"><option value="">（已存檢視）</option></select>
+    <button id="viewSave" title="把目前的查詢、篩選、排序存成檢視，下次一鍵套用">儲存目前篩選</button>
+    <button id="viewDel" hidden>刪除檢視</button>
   </div>
+  <div class="bar" id="activeFilters" hidden></div>
   <div class="legend">
     類別：<span class="badge c-IP">IP</span><span class="badge c-Domain">Domain</span><span class="badge c-SHA256">SHA256</span>
     　清單：<span class="badge l-黑名單">黑名單</span><span class="badge l-第三方">第三方</span><span class="badge l-白名單">白名單</span>
     　狀態：<span class="badge s-派送">派送</span><span class="badge s-停用">停用</span><span class="badge s-誤判">誤判</span>
-    　<span class="muted">點欄位標題排序（再點一次反向）；第二列輸入條件篩選，可用「!」排除、「,」多值，例如國別「TW,CN」、「!TW」</span>
+    　<span class="muted">每欄標題的 ▼ 跟 Excel 一樣：勾選／取消項目就是篩選或排除，也可用「自訂條件」（包含、不包含、等於、開頭、大於…，可「且／或」兩個條件）。第二列是快速篩選：「,」多值、「!」排除。點標題文字排序。</span>
   </div>
   <div id="msg"></div>
 
@@ -121,7 +144,8 @@
   </div>
 
   <div class="bar"><span class="muted" id="count"></span> <button id="selAll" hidden>選取全部符合的項目</button></div>
-  <div class="tablewrap">
+  <div class="pager" id="pagerTop"></div>
+  <div class="tablewrap" id="tableWrap">
   <table>
     <thead>
       <tr id="heads">
@@ -144,14 +168,15 @@
         <th><select data-f="cat"><option value="">全部</option><option>IP</option><option>Domain</option><option>SHA256</option></select></th>
         <th><select data-f="list"><option value="">全部</option><option>黑名單</option><option>第三方</option><option>白名單</option></select></th>
         <th><select data-f="status"><option value="">全部</option><option>派送</option><option>停用</option><option>誤判</option><option value="排除">停用＋誤判</option><option value="dirty">未儲存</option></select></th>
-        <th><input data-f="country" placeholder="TW,CN / !TW"></th>
+        <th><input data-f="country" list="countryList" placeholder="輸入或選國別" title="可輸入代碼或中文（TW、台灣），多個用「,」，排除用「!」；「未知」為查不到國別"><datalist id="countryList"></datalist></th>
         <th><select data-f="reported"><option value="">全部</option><option value="y">已通報</option><option value="n">未通報</option><option value="2">通報 ≥2</option><option value="3">通報 ≥3</option><option value="none">未比對</option></select></th>
-        <th><input data-f="remark" placeholder="例如 cins"></th>
+        <th><input data-f="remark" list="sourceList" placeholder="輸入或選來源"><datalist id="sourceList"></datalist></th>
       </tr>
     </thead>
     <tbody id="rows"></tbody>
   </table>
   </div>
+  <div class="pager" id="pagerBottom"></div>
 </main>
 <script>
 "use strict";
@@ -182,8 +207,9 @@ const ORDER = { 停用: 0, 誤判: 1, 派送: 2, "": 3 };
 const $ = (id) => document.getElementById(id);
 const state = {
   admin: false, mode: "view", rows: new Map(), local: {}, meta: null,
-  pending: new Map(), selected: new Set(), hits: [], sort: { col: "", dir: 1 },
+  pending: new Map(), selected: new Set(), hits: [], sort: { col: "", dir: 1 }, page: 1,
 };
+const PAGE_SIZE_KEY = "blocklist-manager-page-size";
 let regionNames = null;
 try { regionNames = new Intl.DisplayNames(["zh-Hant"], { type: "region" }); } catch { /* old browser */ }
 
@@ -490,8 +516,38 @@ async function load() {
   $("ghBox").hidden = state.mode === "local";
   $("ghSum").textContent = state.mode === "github" ? "GitHub 已登入（展開可登出）" : "GitHub 管理登入（可直接在網頁修改派送／停用／誤判）";
   renderMeta();
+  fillLists();
   if (missing.length) msg("無法讀取：" + missing.join("、"), true);
   render();
+}
+
+// Dropdown choices come from the loaded data, most common first, so only countries that exist are offered.
+function fillLists() {
+  const countries = new Map();
+  let unknownIp = 0;
+  for (const r of state.rows.values()) {
+    if (r.country) countries.set(r.country, (countries.get(r.country) || 0) + 1);
+    else if (r.cat === "IP" && r.cmp) unknownIp++;
+  }
+  const opt = (value, label) => Object.assign(document.createElement("option"), { value, label });
+  const list = [...countries].sort((a, b) => b[1] - a[1]).map(([c, n]) => opt(c, `${countryText(c)}（${n} 筆）`));
+  if (unknownIp) list.push(opt("未知", `查不到國別的 IP（${unknownIp} 筆）`));
+  $("countryList").replaceChildren(...list);
+  const sources = (state.meta && state.meta.sources) || [];
+  $("sourceList").replaceChildren(...sources.map((s) => opt(s.id, `${s.name}（${s.category}）`)));
+}
+// Two-letter terms are country codes and match exactly, so "us" does not also hit "aus" or 俄羅斯.
+function countryMatch(r, cond) {
+  const neg = cond.startsWith("!");
+  const terms = (neg ? cond.slice(1) : cond).split(",").map((s) => s.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const code = r.country.toLowerCase(), name = countryText(r.country).toLowerCase();
+  const hit = terms.some((t) => {
+    if (t === "未知" || t === "-") return r.cat === "IP" && !code;
+    if (/^[a-z]{2}$/.test(t) || t === "mixed") return code === t;
+    return !!name && name.includes(t);
+  });
+  return neg ? !hit : hit;
 }
 
 function renderMeta() {
@@ -514,6 +570,274 @@ function filterValues() {
   const f = {};
   for (const el of document.querySelectorAll("[data-f]")) f[el.dataset.f] = el.value.trim().toLowerCase();
   return f;
+}
+
+// ---- Excel-style column filters ----
+const XCOLS = { value: "A 值", note: "B 註解", cat: "C 類別", list: "D 清單", status: "E 狀態", country: "F 國別", reported: "G 第三方通報", remark: "H 比對備註" };
+const VIEWS_KEY = "blocklist-manager-views";
+const OPS_TEXT = [["contains", "包含"], ["notcontains", "不包含"], ["eq", "等於"], ["ne", "不等於"], ["starts", "開頭是"], ["ends", "結尾是"], ["blank", "為空白"], ["notblank", "不為空白"], ["regex", "符合規則運算式"]];
+const OPS_NUM = [["=", "等於"], ["!=", "不等於"], [">", "大於"], [">=", "大於或等於"], ["<", "小於"], ["<=", "小於或等於"], ["blank", "未比對"], ["notblank", "已比對"]];
+const OP_CIDR = ["incidr", "IP 屬於網段（或重疊）"];
+const NO_VALUE_OPS = new Set(["blank", "notblank"]);
+const collator = new Intl.Collator("zh-Hant", { numeric: true });
+state.xf = {}; // col -> { values: Set|null, c1: {op, v}, join: "and"|"or", c2: {op, v} }
+
+// Checklist items; a row may carry several (e.g. both 黑名單 and 第三方).
+function colVals(r, col) {
+  const v = view(r);
+  switch (col) {
+    case "value": return [r.value];
+    case "note": return [v.note || r.srcNote || "(空白)"];
+    case "cat": return [r.cat];
+    case "list": return r.lists.size ? [...r.lists] : ["(不在清單)"];
+    case "status": return [isWhiteOnly(r) ? "(白名單)" : v.status];
+    case "country": return [r.cat !== "IP" ? "(不適用)" : r.country ? `${r.country} ${countryText(r.country)}` : "(未知)"];
+    case "reported": return [!r.cmp ? "(未比對)" : r.rc ? `${r.rc} 個來源` : "0 未通報"];
+    case "remark": return r.rby ? r.rby.split("/") : [r.cmp ? "(無通報)" : "(未比對)"];
+    default: return [""];
+  }
+}
+// Text that custom conditions test against.
+function colText(r, col) {
+  const v = view(r);
+  switch (col) {
+    case "note": return (v.note + " " + r.srcNote).trim();
+    case "list": return [...r.lists].join(" ");
+    case "status": return isWhiteOnly(r) ? "" : v.status;
+    case "country": return r.country ? `${r.country} ${countryText(r.country)}` : "";
+    case "reported": return r.cmp ? String(r.rc) : "";
+    case "remark": return remarkOf(r);
+    default: return colVals(r, col)[0];
+  }
+}
+function v4Range(s) {
+  const [base, bits] = String(s).split("/");
+  const n = ipv4Int(base), m = bits === undefined ? 32 : +bits;
+  if (n === null || !(m >= 0 && m <= 32)) return null;
+  const size = 2 ** (32 - m), start = Math.floor(n / size) * size;
+  return [start, start + size - 1];
+}
+function condOk(r, col, c) {
+  const raw = colText(r, col);
+  if (c.op === "blank") return !raw;
+  if (c.op === "notblank") return !!raw;
+  if (col === "reported") {
+    if (!r.cmp) return false;
+    const n = r.rc, x = +c.v;
+    return { "=": n === x, "!=": n !== x, ">": n > x, ">=": n >= x, "<": n < x, "<=": n <= x }[c.op];
+  }
+  const s = raw.toLowerCase(), t = String(c.v).toLowerCase();
+  switch (c.op) {
+    case "contains": return s.includes(t);
+    case "notcontains": return !s.includes(t);
+    case "eq": return s === t;
+    case "ne": return s !== t;
+    case "starts": return s.startsWith(t);
+    case "ends": return s.endsWith(t);
+    case "regex": return c.re.test(raw);
+    case "incidr": {
+      const a = r.cat === "IP" && v4Range(r.value), b = v4Range(t);
+      return !!(a && b) && a[0] <= b[1] && b[0] <= a[1];
+    }
+    default: return true;
+  }
+}
+function xfOk(r, skip) {
+  for (const col in state.xf) {
+    if (col === skip) continue;
+    const x = state.xf[col];
+    if (x.values && !colVals(r, col).some((v) => x.values.has(v))) return false;
+    if (x.c1) {
+      const a = condOk(r, col, x.c1);
+      const ok = !x.c2 ? a : x.join === "or" ? a || condOk(r, col, x.c2) : a && condOk(r, col, x.c2);
+      if (!ok) return false;
+    }
+  }
+  return true;
+}
+function condText(col, c) {
+  const ops = col === "reported" ? OPS_NUM : [...OPS_TEXT, OP_CIDR];
+  const label = (ops.find((o) => o[0] === c.op) || [, c.op])[1];
+  return NO_VALUE_OPS.has(c.op) ? label : `${label}「${c.v}」`;
+}
+function filterText(col) {
+  const x = state.xf[col], parts = [];
+  if (x.values) {
+    const vals = [...x.values];
+    parts.push(vals.length <= 3 ? vals.join("、") : `${vals.slice(0, 2).join("、")} 等 ${vals.length} 項`);
+  }
+  if (x.c1) parts.push(condText(col, x.c1) + (x.c2 ? (x.join === "or" ? " 或 " : " 且 ") + condText(col, x.c2) : ""));
+  return `${XCOLS[col]}：${parts.join("；")}`;
+}
+function updateFilterUi() {
+  for (const b of document.querySelectorAll(".fbtn")) {
+    const on = !!state.xf[b.dataset.fcol];
+    b.classList.toggle("on", on);
+    b.title = on ? "已篩選：" + filterText(b.dataset.fcol) : "篩選／排序";
+  }
+  const box = $("activeFilters");
+  const cols = Object.keys(state.xf);
+  box.hidden = !cols.length;
+  box.replaceChildren(Object.assign(document.createElement("span"), { className: "muted", textContent: "套用中的篩選：" }), ...cols.map((col) => {
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const x = document.createElement("button");
+    x.textContent = "✕";
+    x.title = "移除此篩選";
+    x.addEventListener("click", () => { delete state.xf[col]; render(); });
+    chip.append(filterText(col), x);
+    chip.title = "點文字可修改";
+    chip.addEventListener("click", (e) => { if (e.target !== x) openPop(col, document.querySelector(`.fbtn[data-fcol="${col}"]`)); });
+    return chip;
+  }));
+}
+
+let pop = null;
+function closePop() { if (pop) { pop.remove(); pop = null; } }
+function el(tag, props = {}, ...kids) { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; }
+function openPop(col, anchor) {
+  closePop();
+  const ctx = filterCtx();
+  // Like Excel, the checklist only offers values still visible under the other columns' filters.
+  const counts = new Map();
+  for (const r of state.rows.values()) {
+    if (!baseOk(r, ctx) || !xfOk(r, col)) continue;
+    for (const v of new Set(colVals(r, col))) counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  const byCount = col !== "value" && col !== "note";
+  // Locale-aware compare is too slow for the 200k+ values of column A.
+  const cmp = counts.size > 20000 ? (a, b) => (a < b ? -1 : a > b ? 1 : 0) : collator.compare;
+  const items = [...counts].sort(byCount ? (a, b) => b[1] - a[1] || cmp(a[0], b[0]) : (a, b) => cmp(a[0], b[0]));
+  const cur = state.xf[col] || {};
+  const checked = new Map(items.map(([v]) => [v, !cur.values || cur.values.has(v)]));
+  const LIMIT = 500;
+
+  pop = el("div", { id: "fpop" });
+  const sortBtn = (label, dir) => el("button", { textContent: label, onclick: () => { state.sort = { col, dir }; closePop(); render(); } });
+  pop.append(
+    el("h3", { textContent: `${XCOLS[col]}：篩選與排序` }),
+    el("div", { className: "row" }, sortBtn("↑ 遞增排序", 1), sortBtn("↓ 遞減排序", -1),
+      el("button", { textContent: "清除此欄篩選", disabled: !state.xf[col], onclick: () => { delete state.xf[col]; closePop(); render(); } })),
+    el("hr"),
+  );
+
+  const ops = col === "reported" ? OPS_NUM : col === "value" ? [...OPS_TEXT, OP_CIDR] : OPS_TEXT;
+  const opSel = (c) => {
+    const s = el("select", {}, el("option", { value: "", textContent: "（不設条件）" }), ...ops.map(([v, t]) => el("option", { value: v, textContent: t })));
+    s.value = (c && c.op) || "";
+    return s;
+  };
+  const op1 = opSel(cur.c1), op2 = opSel(cur.c2);
+  const v1 = el("input", { type: "text", value: (cur.c1 && cur.c1.v) || "", placeholder: col === "reported" ? "數字" : "內容" });
+  const v2 = el("input", { type: "text", value: (cur.c2 && cur.c2.v) || "", placeholder: col === "reported" ? "數字" : "內容" });
+  const join = el("select", {}, el("option", { value: "and", textContent: "且（兩個都符合）" }), el("option", { value: "or", textContent: "或（任一符合）" }));
+  join.value = cur.join || "and";
+  const syncInputs = () => { v1.disabled = !op1.value || NO_VALUE_OPS.has(op1.value); v2.disabled = !op2.value || NO_VALUE_OPS.has(op2.value); };
+  op1.addEventListener("change", syncInputs);
+  op2.addEventListener("change", syncInputs);
+  syncInputs();
+  pop.append(
+    el("b", { textContent: "自訂條件" }),
+    el("div", { className: "row" }, op1, v1),
+    el("div", { className: "row" }, join),
+    el("div", { className: "row" }, op2, v2),
+    el("hr"),
+  );
+
+  const search = el("input", { type: "text", placeholder: "搜尋項目", style: "width:100%;box-sizing:border-box" });
+  const all = el("input", { type: "checkbox" });
+  const list = el("div", { className: "chk" });
+  const info = el("div", { className: "muted" });
+  const visible = () => {
+    const t = search.value.trim().toLowerCase();
+    return t ? items.filter(([v]) => v.toLowerCase().includes(t)) : items;
+  };
+  const drawList = () => {
+    const vis = visible();
+    all.checked = vis.length > 0 && vis.every(([v]) => checked.get(v));
+    all.indeterminate = !all.checked && vis.some(([v]) => checked.get(v));
+    list.replaceChildren(el("label", {}, all, el("span", { textContent: search.value.trim() ? `（選取全部搜尋結果 ${vis.length} 項）` : "（全選）" })),
+      ...vis.slice(0, LIMIT).map(([v, n]) => {
+        const cb = el("input", { type: "checkbox", checked: checked.get(v) });
+        cb.addEventListener("change", () => { checked.set(v, cb.checked); drawList(); });
+        return el("label", { title: v }, cb, el("span", { textContent: v }), el("em", { textContent: String(n) }));
+      }));
+    info.textContent = `共 ${items.length} 項` + (vis.length > LIMIT ? `，清單只列出前 ${LIMIT} 項，請用搜尋縮小（「選取全部搜尋結果」包含未列出的項目）` : "");
+  };
+  all.addEventListener("change", () => { for (const [v] of visible()) checked.set(v, all.checked); drawList(); });
+  let st;
+  search.addEventListener("input", () => { clearTimeout(st); st = setTimeout(drawList, 150); });
+  const invert = el("button", { textContent: "反向選取", onclick: () => { for (const [v] of visible()) checked.set(v, !checked.get(v)); drawList(); } });
+  pop.append(el("b", { textContent: "勾選要顯示的項目（取消勾選＝排除）" }), search, list, el("div", { className: "row" }, invert, info));
+  drawList();
+
+  const apply = () => {
+    const conds = [];
+    for (const [op, inp] of [[op1, v1], [op2, v2]]) {
+      if (!op.value) { conds.push(null); continue; }
+      const c = { op: op.value, v: inp.value.trim() };
+      if (!NO_VALUE_OPS.has(c.op) && !c.v) { inp.focus(); return msg("自訂條件請輸入內容", true); }
+      if (col === "reported" && !NO_VALUE_OPS.has(c.op) && !/^\d+$/.test(c.v)) { inp.focus(); return msg("通報數請輸入整數", true); }
+      if (c.op === "incidr" && !v4Range(c.v)) { inp.focus(); return msg("請輸入 IPv4 位址或網段，例如 1.2.3.0/24", true); }
+      if (c.op === "regex") { try { c.re = new RegExp(c.v, "i"); } catch { inp.focus(); return msg("規則運算式格式錯誤", true); } }
+      conds.push(c);
+    }
+    const [c1, c2] = conds[0] ? conds : [conds[1], null];
+    const term = search.value.trim();
+    let values = null;
+    // With a search term, the result is the checked search hits (Excel behaviour); otherwise only a partial selection filters.
+    if (term) values = new Set(visible().filter(([v]) => checked.get(v)).map(([v]) => v));
+    else if (!items.every(([v]) => checked.get(v))) values = new Set(items.filter(([v]) => checked.get(v)).map(([v]) => v));
+    if (values && !values.size) return msg("至少要勾選一個項目", true);
+    if (!values && !c1) delete state.xf[col];
+    else state.xf[col] = { values, c1: c1 || null, c2: c1 ? c2 : null, join: join.value };
+    closePop();
+    msg("");
+    render();
+  };
+  pop.append(el("div", { className: "foot" }, el("button", { textContent: "取消", onclick: closePop }), el("button", { className: "primary", textContent: "確定", onclick: apply })));
+  pop.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePop();
+    if (e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type === "text") { e.preventDefault(); apply(); }
+  });
+  document.body.appendChild(pop);
+  const rect = anchor.getBoundingClientRect();
+  pop.style.top = `${rect.bottom + window.scrollY + 4}px`;
+  pop.style.left = `${Math.max(8, Math.min(rect.left, document.documentElement.clientWidth - pop.offsetWidth - 8)) + window.scrollX}px`;
+  search.focus();
+}
+document.addEventListener("mousedown", (e) => {
+  if (pop && !pop.contains(e.target) && !e.target.classList.contains("fbtn")) closePop();
+});
+
+// ---- Saved views (browser only) ----
+function loadViews() { try { return JSON.parse(localStorage.getItem(VIEWS_KEY) || "{}"); } catch { return {}; } }
+function fillViews(selected = "") {
+  const views = loadViews();
+  $("viewSel").replaceChildren(el("option", { value: "", textContent: "（已存檢視）" }), ...Object.keys(views).sort(collator.compare).map((n) => el("option", { value: n, textContent: n })));
+  $("viewSel").value = selected;
+  $("viewDel").hidden = !selected;
+}
+function currentView() {
+  const quick = {};
+  for (const e of document.querySelectorAll("[data-f]")) quick[e.dataset.f] = e.value;
+  const xf = {};
+  for (const [col, x] of Object.entries(state.xf)) {
+    xf[col] = { values: x.values ? [...x.values] : null, join: x.join, c1: x.c1 && { op: x.c1.op, v: x.c1.v }, c2: x.c2 && { op: x.c2.op, v: x.c2.v } };
+  }
+  return { q: $("q").value, quick, xf, sort: state.sort };
+}
+function applyView(v) {
+  $("q").value = v.q || "";
+  for (const e of document.querySelectorAll("[data-f]")) e.value = (v.quick && v.quick[e.dataset.f]) || "";
+  state.xf = {};
+  for (const [col, x] of Object.entries(v.xf || {})) {
+    if (!XCOLS[col]) continue;
+    const fix = (c) => c && (c.op === "regex" ? { ...c, re: new RegExp(c.v, "i") } : c);
+    state.xf[col] = { values: x.values ? new Set(x.values) : null, join: x.join || "and", c1: fix(x.c1), c2: fix(x.c2) };
+  }
+  state.sort = v.sort || { col: "", dir: 1 };
+  render();
 }
 function textMatch(hay, cond) {
   if (!cond) return true;
@@ -540,35 +864,42 @@ function sortKey(r, col) {
     default: return 0;
   }
 }
-function render() {
+// keepPage: edits/saves stay on the current page; new queries, filters and sorting start from page 1.
+function filterCtx() {
   const q = $("q").value.trim().toLowerCase();
-  const qIp = ipv4Int(q);
-  const f = filterValues();
-  const hits = [];
-  for (const r of state.rows.values()) {
-    const v = view(r);
-    const status = isWhiteOnly(r) ? "" : v.status;
-    if (f.cat && r.cat.toLowerCase() !== f.cat) continue;
-    if (f.list && ![...r.lists].some((l) => l.toLowerCase() === f.list) && !(f.list === "黑名單" && status !== "派送" && !r.lists.size)) continue;
-    if (f.status === "dirty") { if (!state.pending.has(rowKey(r))) continue; }
-    else if (f.status === "排除") { if (status !== "停用" && status !== "誤判") continue; }
-    else if (f.status && status !== f.status) continue;
-    if (f.reported) {
-      if (f.reported === "none" ? r.cmp : !r.cmp) continue;
-      if (f.reported === "y" && !r.rc) continue;
-      if (f.reported === "n" && r.rc) continue;
-      if (/^\d$/.test(f.reported) && r.rc < +f.reported) continue;
-    }
-    if (!textMatch(r.value.toLowerCase(), f.value)) continue;
-    if (!textMatch((v.note + " " + r.srcNote).toLowerCase(), f.note)) continue;
-    if (f.country && !textMatch((r.country + " " + countryText(r.country)).toLowerCase() || "-", f.country)) continue;
-    if (f.remark && !textMatch(remarkOf(r).toLowerCase(), f.remark)) continue;
-    if (q) {
-      const hay = (r.value + " " + v.note + " " + r.srcNote + " " + r.country + " " + r.rby).toLowerCase();
-      if (!hay.includes(q) && !(qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp))) continue;
-    }
-    hits.push(r);
+  return { q, qIp: ipv4Int(q), f: filterValues() };
+}
+// Search box + quick filter row.
+function baseOk(r, { q, qIp, f }) {
+  const v = view(r);
+  const status = isWhiteOnly(r) ? "" : v.status;
+  if (f.cat && r.cat.toLowerCase() !== f.cat) return false;
+  if (f.list && ![...r.lists].some((l) => l.toLowerCase() === f.list) && !(f.list === "黑名單" && status !== "派送" && !r.lists.size)) return false;
+  if (f.status === "dirty") { if (!state.pending.has(rowKey(r))) return false; }
+  else if (f.status === "排除") { if (status !== "停用" && status !== "誤判") return false; }
+  else if (f.status && status !== f.status) return false;
+  if (f.reported) {
+    if (f.reported === "none" ? r.cmp : !r.cmp) return false;
+    if (f.reported === "y" && !r.rc) return false;
+    if (f.reported === "n" && r.rc) return false;
+    if (/^\d$/.test(f.reported) && r.rc < +f.reported) return false;
   }
+  if (!textMatch(r.value.toLowerCase(), f.value)) return false;
+  if (!textMatch((v.note + " " + r.srcNote).toLowerCase(), f.note)) return false;
+  if (f.country && !countryMatch(r, f.country)) return false;
+  if (f.remark && !textMatch(remarkOf(r).toLowerCase(), f.remark)) return false;
+  if (q) {
+    const hay = (r.value + " " + v.note + " " + r.srcNote + " " + r.country + " " + r.rby).toLowerCase();
+    if (!hay.includes(q) && !(qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp))) return false;
+  }
+  return true;
+}
+function render(keepPage = false) {
+  if (!keepPage) state.page = 1;
+  const ctx = filterCtx();
+  const hits = [];
+  for (const r of state.rows.values()) if (baseOk(r, ctx) && xfOk(r)) hits.push(r);
+  updateFilterUi();
   const { col, dir } = state.sort;
   if (col) {
     const keyed = hits.map((r) => [sortKey(r, col), r]);
@@ -583,18 +914,74 @@ function render() {
     if (a) a.textContent = th.dataset.col === col ? (dir > 0 ? "▲" : "▼") : "";
   }
 
-  const size = +$("pageSize").value;
   const counts = { 派送: 0, 停用: 0, 誤判: 0, rep: 0 };
   for (const r of hits) { counts[view(r).status]++; if (r.rc) counts.rep++; }
-  $("count").textContent = `符合 ${hits.length} 筆（派送 ${counts.派送}／停用 ${counts.停用}／誤判 ${counts.誤判}｜第三方已通報 ${counts.rep}）`
-    + (hits.length > size ? `，顯示前 ${size} 筆，可縮小條件或匯出 CSV 看全部` : "");
+  state.counts = counts;
   $("selAll").hidden = !state.admin || !hits.length;
   $("selAll").textContent = `選取全部符合的 ${hits.length} 筆`;
-
-  const tbody = $("rows");
-  tbody.replaceChildren(...hits.slice(0, size).map((r, i) => rowEl(r, i + 1)));
-  $("selPage").checked = false;
+  drawPage();
+}
+function pageCount() { return Math.max(1, Math.ceil(state.hits.length / +$("pageSize").value)); }
+function pageRange() {
+  const size = +$("pageSize").value;
+  const start = (state.page - 1) * size;
+  return [start, Math.min(start + size, state.hits.length)];
+}
+// Page switches only redraw the slice; filtering/sorting 200k+ rows again is not needed.
+function drawPage() {
+  state.page = Math.min(Math.max(1, state.page), pageCount());
+  const [start, end] = pageRange();
+  const c = state.counts;
+  $("count").textContent = `符合 ${state.hits.length} 筆`
+    + (state.hits.length ? `，目前顯示第 ${start + 1}–${end} 筆` : "")
+    + `（派送 ${c.派送}／停用 ${c.停用}／誤判 ${c.誤判}｜第三方已通報 ${c.rep}）`;
+  $("rows").replaceChildren(...state.hits.slice(start, end).map((r, i) => rowEl(r, start + i + 1)));
+  const pageKeys = state.hits.slice(start, end).filter((r) => !isWhiteOnly(r)).map(rowKey);
+  $("selPage").checked = pageKeys.length > 0 && pageKeys.every((k) => state.selected.has(k));
+  for (const id of ["pagerTop", "pagerBottom"]) drawPager($(id));
   updateBars();
+}
+function gotoPage(p, scroll) {
+  state.page = p;
+  drawPage();
+  if (scroll) { $("tableWrap").scrollTop = 0; $("pagerTop").scrollIntoView({ block: "nearest" }); }
+}
+function drawPager(box) {
+  const total = pageCount(), cur = state.page;
+  box.replaceChildren();
+  if (total <= 1) return;
+  const btn = (label, page, title) => {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.title = title || `第 ${page} 頁`;
+    b.disabled = page < 1 || page > total || page === cur;
+    if (page === cur && /^\d+$/.test(label)) { b.className = "cur"; b.disabled = false; }
+    b.addEventListener("click", () => { if (page !== cur) gotoPage(page, box.id === "pagerBottom"); });
+    return b;
+  };
+  box.append(btn("« 第一頁", 1, "第一頁"), btn("‹ 上一頁", cur - 1, "上一頁（Alt+←）"));
+  // Window of pages around the current one, always showing first and last.
+  const pages = new Set([1, total]);
+  for (let p = cur - 2; p <= cur + 2; p++) if (p >= 1 && p <= total) pages.add(p);
+  let last = 0;
+  for (const p of [...pages].sort((a, b) => a - b)) {
+    if (p - last > 1) box.append(Object.assign(document.createElement("span"), { className: "gap", textContent: "…" }));
+    box.append(btn(String(p), p));
+    last = p;
+  }
+  box.append(btn("下一頁 ›", cur + 1, "下一頁（Alt+→）"), btn("最後一頁 »", total, "最後一頁"));
+  const jump = document.createElement("input");
+  jump.type = "number"; jump.min = 1; jump.max = total; jump.placeholder = "頁碼";
+  const go = document.createElement("button");
+  go.textContent = "前往";
+  const doJump = () => {
+    const p = Math.round(+jump.value);
+    if (p >= 1 && p <= total) gotoPage(p, box.id === "pagerBottom");
+    else msg(`頁碼請輸入 1–${total}`, true);
+  };
+  go.addEventListener("click", doJump);
+  jump.addEventListener("keydown", (e) => { if (e.key === "Enter") doJump(); });
+  box.append(Object.assign(document.createElement("span"), { className: "muted", textContent: `第 ${cur} / ${total} 頁，跳至` }), jump, go);
 }
 function rowEl(r, no) {
   const k = rowKey(r);
@@ -723,7 +1110,7 @@ async function saveEntries(list) {
     msg(`已存在本機瀏覽器 ${list.length} 筆（僅註解，不影響派送）`);
   }
   for (const x of list) state.pending.delete(rowKey(x.r));
-  render();
+  render(true);
   return true;
 }
 
@@ -733,7 +1120,7 @@ $("saveAll").addEventListener("click", async () => {
   await saveEntries(list);
   $("saveAll").disabled = false;
 });
-$("discardAll").addEventListener("click", () => { state.pending.clear(); msg("已放棄未儲存的變更"); render(); });
+$("discardAll").addEventListener("click", () => { state.pending.clear(); msg("已放棄未儲存的變更"); render(true); });
 $("bApply").addEventListener("click", () => {
   const status = $("bStatus").value, mode = $("bMode").value, text = $("bNote").value.trim();
   if (!status && mode === "keep") return msg("請選擇要變更的狀態或註解", true);
@@ -751,22 +1138,20 @@ $("bApply").addEventListener("click", () => {
     n++;
   }
   msg(`已套用到 ${n} 筆，請檢查後按「全部儲存」。`);
-  render();
+  render(true);
 });
-$("bClear").addEventListener("click", () => { state.selected.clear(); render(); });
+$("bClear").addEventListener("click", () => { state.selected.clear(); drawPage(); });
 $("selAll").addEventListener("click", () => {
   for (const r of state.hits) if (!isWhiteOnly(r)) state.selected.add(rowKey(r));
-  render();
+  drawPage();
 });
 $("selPage").addEventListener("change", () => {
-  const size = +$("pageSize").value;
-  for (const r of state.hits.slice(0, size)) {
+  const [start, end] = pageRange();
+  for (const r of state.hits.slice(start, end)) {
     if (isWhiteOnly(r)) continue;
     if ($("selPage").checked) state.selected.add(rowKey(r)); else state.selected.delete(rowKey(r));
   }
-  const keep = $("selPage").checked;
-  render();
-  $("selPage").checked = keep;
+  drawPage();
 });
 for (const th of document.querySelectorAll("#heads th[data-col]")) {
   if (th.dataset.col === "sel" || th.dataset.col === "no") continue;
@@ -796,10 +1181,46 @@ $("exportBtn").addEventListener("click", () => {
 });
 $("clearFilters").addEventListener("click", () => {
   $("q").value = "";
-  for (const el of document.querySelectorAll("[data-f]")) el.value = "";
+  for (const e of document.querySelectorAll("[data-f]")) e.value = "";
+  state.xf = {};
   state.sort = { col: "", dir: 1 };
+  fillViews();
   render();
 });
+for (const th of document.querySelectorAll("#heads th[data-col]")) {
+  const col = th.dataset.col;
+  if (!XCOLS[col]) continue;
+  const b = el("button", { className: "fbtn", textContent: "▼", title: "篩選／排序" });
+  b.dataset.fcol = col;
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (pop && pop.dataset.col === col) closePop(); else { openPop(col, b); pop.dataset.col = col; } });
+  th.appendChild(b);
+}
+$("viewSel").addEventListener("change", () => {
+  const name = $("viewSel").value;
+  $("viewDel").hidden = !name;
+  if (!name) return;
+  try { applyView(loadViews()[name]); msg(`已套用檢視「${name}」`); } catch { msg("檢視資料損壞，請刪除後重建", true); }
+});
+$("viewSave").addEventListener("click", () => {
+  const name = (prompt("檢視名稱（例如：停用待複查、中國 IP 已通報）", $("viewSel").value) || "").trim();
+  if (!name) return;
+  const views = loadViews();
+  if (views[name] && !confirm(`「${name}」已存在，要覆蓋嗎？`)) return;
+  views[name] = currentView();
+  localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
+  fillViews(name);
+  msg(`已儲存檢視「${name}」（只存在此瀏覽器）`);
+});
+$("viewDel").addEventListener("click", () => {
+  const name = $("viewSel").value;
+  if (!name || !confirm(`刪除檢視「${name}」？`)) return;
+  const views = loadViews();
+  delete views[name];
+  localStorage.setItem(VIEWS_KEY, JSON.stringify(views));
+  fillViews();
+  msg(`已刪除檢視「${name}」`);
+});
+fillViews();
 $("cmpRun").addEventListener("click", async () => {
   $("cmpRun").disabled = true;
   try {
@@ -856,9 +1277,23 @@ $("aVal").addEventListener("paste", (e) => {
 });
 window.addEventListener("beforeunload", (e) => { if (state.pending.size) { e.preventDefault(); e.returnValue = ""; } });
 let timer;
-for (const el of [$("q"), $("pageSize"), ...document.querySelectorAll("[data-f]")]) {
-  el.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 200); });
+for (const el of [$("q"), ...document.querySelectorAll("[data-f]")]) {
+  el.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => render(), 200); });
 }
+if ([...$("pageSize").options].some((o) => o.value === localStorage.getItem(PAGE_SIZE_KEY))) $("pageSize").value = localStorage.getItem(PAGE_SIZE_KEY);
+$("pageSize").addEventListener("change", () => {
+  // Keep the first visible row on screen after the page size changes.
+  const first = (state.page - 1) * (+$("pageSize").dataset.prev || 500);
+  localStorage.setItem(PAGE_SIZE_KEY, $("pageSize").value);
+  $("pageSize").dataset.prev = $("pageSize").value;
+  gotoPage(Math.floor(first / +$("pageSize").value) + 1);
+});
+$("pageSize").dataset.prev = $("pageSize").value;
+document.addEventListener("keydown", (e) => {
+  if (!e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  if (e.key === "ArrowLeft" && state.page > 1) { e.preventDefault(); gotoPage(state.page - 1, true); }
+  if (e.key === "ArrowRight" && state.page < pageCount()) { e.preventDefault(); gotoPage(state.page + 1, true); }
+});
 for (const s of document.querySelectorAll("select[data-prefix]")) {
   s.addEventListener("change", () => { s.className = s.value ? s.dataset.prefix + s.value : ""; });
 }
