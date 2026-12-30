@@ -1,5 +1,5 @@
 {
-  "compared_at": "2026-12-30T05:13:58.157696Z",
+  "compared_at": "2026-12-30T08:29:45.958835Z",
   "stamp": "261230",
   "geoip": {
     "ok": true,
@@ -35,14 +35,14 @@
       "name": "CINS Army",
       "category": "IP",
       "ok": true,
-      "count": 11984
+      "count": 12105
     },
     {
       "id": "blocklistde",
       "name": "blocklist.de All Attacks",
       "category": "IP",
       "ok": true,
-      "count": 17122
+      "count": 16996
     },
     {
       "id": "dshield",
@@ -56,7 +56,7 @@
       "name": "GreenSnow",
       "category": "IP",
       "ok": true,
-      "count": 2358
+      "count": 2335
     },
     {
       "id": "ipsum",
@@ -70,7 +70,7 @@
       "name": "CERT Polska",
       "category": "Domain",
       "ok": true,
-      "count": 129487
+      "count": 129475
     },
     {
       "id": "openphish",
@@ -84,14 +84,15 @@
       "name": "Phishing Army",
       "category": "Domain",
       "ok": true,
-      "count": 146841
+      "count": 146875
     },
     {
       "id": "malwarebazaar",
       "name": "abuse.ch MalwareBazaar",
       "category": "SHA256",
+      "archive_count": 85701,
       "ok": true,
-      "count": 2040
+      "count": 86368
     }
   ],
   "source_totals": {
@@ -110,14 +111,16 @@
   },
   "summary": {
     "blocklist-compare.csv": {
-      "total": 242007,
-      "reported": 145668,
-      "country": 26146
+      "total": 242579,
+      "reported": 235424,
+      "country": 25925,
+      "listed": 233024
     },
     "blocklist-compare-private.csv": {
       "total": 1479,
       "reported": 4,
-      "country": 1384
+      "country": 1384,
+      "listed": 0
     }
   }
 }

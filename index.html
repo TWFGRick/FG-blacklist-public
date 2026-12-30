@@ -158,7 +158,8 @@
         <th data-col="status">E 狀態 <span class="arrow"></span></th>
         <th data-col="country">F 國別 <span class="arrow"></span></th>
         <th data-col="reported">G 第三方通報 <span class="arrow"></span></th>
-        <th data-col="remark">H 比對備註 <span class="arrow"></span></th>
+        <th data-col="listed" title="第三方清單的這筆是哪個情資來源提供的（SHA256 含收錄月份）">H 第三方收錄來源 <span class="arrow"></span></th>
+        <th data-col="remark">I 比對備註 <span class="arrow"></span></th>
       </tr>
       <tr class="filters">
         <th></th>
@@ -170,6 +171,7 @@
         <th><select data-f="status"><option value="">全部</option><option>派送</option><option>停用</option><option>誤判</option><option value="排除">停用＋誤判</option><option value="dirty">未儲存</option></select></th>
         <th><input data-f="country" list="countryList" placeholder="輸入或選國別" title="可輸入代碼或中文（TW、台灣），多個用「,」，排除用「!」；「未知」為查不到國別"><datalist id="countryList"></datalist></th>
         <th><select data-f="reported"><option value="">全部</option><option value="y">已通報</option><option value="n">未通報</option><option value="2">通報 ≥2</option><option value="3">通報 ≥3</option><option value="none">未比對</option></select></th>
+        <th><input data-f="listed" list="listedList" placeholder="輸入或選來源"><datalist id="listedList"></datalist></th>
         <th><input data-f="remark" list="sourceList" placeholder="輸入或選來源"><datalist id="sourceList"></datalist></th>
       </tr>
     </thead>
@@ -233,7 +235,7 @@ function getRow(cat, value) {
   const k = cat + "|" + keyOf(cat, value);
   let r = state.rows.get(k);
   if (!r) {
-    r = { cat, value, lists: new Set(), status: "派送", date: "", note: "", srcNote: "", cmp: false, country: "", rc: 0, rby: "" };
+    r = { cat, value, lists: new Set(), status: "派送", date: "", note: "", srcNote: "", cmp: false, country: "", rc: 0, rby: "", lby: "" };
     state.rows.set(k, r);
   }
   return r;
@@ -267,12 +269,15 @@ function remarkOf(r) {
   if (!r.cmp) return "[未比對]";
   const [ok, total] = (m.source_totals && m.source_totals[r.cat]) || [0, 0];
   let s = r.country ? `[${r.country}]` : "";
+  if (r.lby) s += `[收錄:${r.lby}]`;
   if (r.rc) s += `[通報${r.rc}:${r.rby}]`;
   else if (!ok) s += "[通報未知:來源全部失敗]";
   else if (ok < total) s += `[未通報${ok}/${total}來源]`;
   else s += "[未通報]";
   return s + `[已比對${m.stamp || ""}]`;
 }
+// "cins-army/spamhaus-drop" or "malwarebazaar:202611" -> feed ids without the month.
+function listedIds(lby) { return lby.split("/").map((s) => s.split(":")[0]); }
 function daysSince(d) {
   if (!d) return null;
   const t = Date.parse(d + "T00:00:00");
@@ -499,9 +504,9 @@ async function load() {
     if (!text) continue;
     const lines = text.split(/\r?\n/);
     for (let i = 1; i < lines.length; i++) {
-      const [cat, value, country, rc, rby] = lines[i].split(",");
+      const [cat, value, country, rc, rby, lby] = lines[i].split(",");
       const r = value && state.rows.get(cat + "|" + keyOf(cat, value));
-      if (r) Object.assign(r, { cmp: true, country: country || "", rc: +rc || 0, rby: rby || "" });
+      if (r) Object.assign(r, { cmp: true, country: country || "", rc: +rc || 0, rby: rby || "", lby: lby || "" });
     }
   }
 
@@ -535,6 +540,9 @@ function fillLists() {
   $("countryList").replaceChildren(...list);
   const sources = (state.meta && state.meta.sources) || [];
   $("sourceList").replaceChildren(...sources.map((s) => opt(s.id, `${s.name}（${s.category}）`)));
+  const listed = new Map();
+  for (const r of state.rows.values()) for (const id of r.lby ? listedIds(r.lby) : []) listed.set(id, (listed.get(id) || 0) + 1);
+  $("listedList").replaceChildren(...[...listed].sort((a, b) => b[1] - a[1]).map(([id, n]) => opt(id, `${id}（${n} 筆）`)));
 }
 // Two-letter terms are country codes and match exactly, so "us" does not also hit "aus" or 俄羅斯.
 function countryMatch(r, cond) {
@@ -573,7 +581,7 @@ function filterValues() {
 }
 
 // ---- Excel-style column filters ----
-const XCOLS = { value: "A 值", note: "B 註解", cat: "C 類別", list: "D 清單", status: "E 狀態", country: "F 國別", reported: "G 第三方通報", remark: "H 比對備註" };
+const XCOLS = { value: "A 值", note: "B 註解", cat: "C 類別", list: "D 清單", status: "E 狀態", country: "F 國別", reported: "G 第三方通報", listed: "H 第三方收錄來源", remark: "I 比對備註" };
 const VIEWS_KEY = "blocklist-manager-views";
 const OPS_TEXT = [["contains", "包含"], ["notcontains", "不包含"], ["eq", "等於"], ["ne", "不等於"], ["starts", "開頭是"], ["ends", "結尾是"], ["blank", "為空白"], ["notblank", "不為空白"], ["regex", "符合規則運算式"]];
 const OPS_NUM = [["=", "等於"], ["!=", "不等於"], [">", "大於"], [">=", "大於或等於"], ["<", "小於"], ["<=", "小於或等於"], ["blank", "未比對"], ["notblank", "已比對"]];
@@ -593,6 +601,7 @@ function colVals(r, col) {
     case "status": return [isWhiteOnly(r) ? "(白名單)" : v.status];
     case "country": return [r.cat !== "IP" ? "(不適用)" : r.country ? `${r.country} ${countryText(r.country)}` : "(未知)"];
     case "reported": return [!r.cmp ? "(未比對)" : r.rc ? `${r.rc} 個來源` : "0 未通報"];
+    case "listed": return r.lby ? listedIds(r.lby) : [r.lists.has("第三方") ? "(來源待更新)" : "(非第三方清單)"];
     case "remark": return r.rby ? r.rby.split("/") : [r.cmp ? "(無通報)" : "(未比對)"];
     default: return [""];
   }
@@ -606,6 +615,7 @@ function colText(r, col) {
     case "status": return isWhiteOnly(r) ? "" : v.status;
     case "country": return r.country ? `${r.country} ${countryText(r.country)}` : "";
     case "reported": return r.cmp ? String(r.rc) : "";
+    case "listed": return r.lby;
     case "remark": return remarkOf(r);
     default: return colVals(r, col)[0];
   }
@@ -860,6 +870,7 @@ function sortKey(r, col) {
     case "status": return ORDER[isWhiteOnly(r) ? "" : v.status];
     case "country": return r.country || "~";
     case "reported": return r.cmp ? -r.rc : 1;
+    case "listed": return r.lby || "~";
     case "remark": return remarkOf(r);
     default: return 0;
   }
@@ -888,8 +899,9 @@ function baseOk(r, { q, qIp, f }) {
   if (!textMatch((v.note + " " + r.srcNote).toLowerCase(), f.note)) return false;
   if (f.country && !countryMatch(r, f.country)) return false;
   if (f.remark && !textMatch(remarkOf(r).toLowerCase(), f.remark)) return false;
+  if (f.listed && !textMatch(r.lby.toLowerCase(), f.listed)) return false;
   if (q) {
-    const hay = (r.value + " " + v.note + " " + r.srcNote + " " + r.country + " " + r.rby).toLowerCase();
+    const hay = (r.value + " " + v.note + " " + r.srcNote + " " + r.country + " " + r.rby + " " + r.lby).toLowerCase();
     if (!hay.includes(q) && !(qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp))) return false;
   }
   return true;
@@ -1048,6 +1060,7 @@ function rowEl(r, no) {
     if (r.rby) b.title = r.rby.split("/").join("\n");
     rep.appendChild(b);
   }
+  td("cmp", r.lby);
   td("cmp", remarkOf(r));
   return tr;
 }
@@ -1163,12 +1176,12 @@ for (const th of document.querySelectorAll("#heads th[data-col]")) {
 }
 $("exportBtn").addEventListener("click", () => {
   const esc = (s) => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  const head = ["值", "管理註解", "來源註解", "類別", "清單", "狀態", "標記日期", "國別代碼", "國別", "第三方通報數", "通報來源", "比對備註"];
+  const head = ["值", "管理註解", "來源註解", "類別", "清單", "狀態", "標記日期", "國別代碼", "國別", "第三方通報數", "通報來源", "第三方收錄來源", "比對備註"];
   const lines = [head.join(",")];
   for (const r of state.hits) {
     const v = view(r);
     lines.push([r.value, v.note, r.srcNote, r.cat, [...r.lists].join("/"), isWhiteOnly(r) ? "" : v.status, r.date,
-      r.country, countryText(r.country), r.cmp ? String(r.rc) : "", r.rby, remarkOf(r)].map((s) => esc(String(s || ""))).join(","));
+      r.country, countryText(r.country), r.cmp ? String(r.rc) : "", r.rby, r.lby, remarkOf(r)].map((s) => esc(String(s || ""))).join(","));
   }
   // BOM so Excel opens the UTF-8 file with Chinese intact.
   const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
