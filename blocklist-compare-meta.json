@@ -1,0 +1,123 @@
+{
+  "compared_at": "2026-12-30T05:13:58.157696Z",
+  "stamp": "261230",
+  "geoip": {
+    "ok": true,
+    "version": "2026-12",
+    "provider": "DB-IP IP to Country Lite",
+    "url": "https://download.db-ip.com/free/dbip-country-lite-{year}-{month}.csv.gz",
+    "attribution": "IP Geolocation by DB-IP (https://db-ip.com), CC BY 4.0"
+  },
+  "sources": [
+    {
+      "id": "feodo",
+      "name": "abuse.ch Feodo Tracker",
+      "category": "IP",
+      "ok": true,
+      "count": 5
+    },
+    {
+      "id": "spamhaus",
+      "name": "Spamhaus DROP",
+      "category": "IP",
+      "ok": true,
+      "count": 1486
+    },
+    {
+      "id": "et",
+      "name": "Emerging Threats Compromised",
+      "category": "IP",
+      "ok": true,
+      "count": 1844
+    },
+    {
+      "id": "cins",
+      "name": "CINS Army",
+      "category": "IP",
+      "ok": true,
+      "count": 11984
+    },
+    {
+      "id": "blocklistde",
+      "name": "blocklist.de All Attacks",
+      "category": "IP",
+      "ok": true,
+      "count": 17122
+    },
+    {
+      "id": "dshield",
+      "name": "DShield Recommended Block List",
+      "category": "IP",
+      "ok": true,
+      "count": 19
+    },
+    {
+      "id": "greensnow",
+      "name": "GreenSnow",
+      "category": "IP",
+      "ok": true,
+      "count": 2358
+    },
+    {
+      "id": "ipsum",
+      "name": "IPsum (3+ lists)",
+      "category": "IP",
+      "ok": true,
+      "count": 13727
+    },
+    {
+      "id": "certpl",
+      "name": "CERT Polska",
+      "category": "Domain",
+      "ok": true,
+      "count": 129487
+    },
+    {
+      "id": "openphish",
+      "name": "OpenPhish",
+      "category": "Domain",
+      "ok": true,
+      "count": 255
+    },
+    {
+      "id": "phishingarmy",
+      "name": "Phishing Army",
+      "category": "Domain",
+      "ok": true,
+      "count": 146841
+    },
+    {
+      "id": "malwarebazaar",
+      "name": "abuse.ch MalwareBazaar",
+      "category": "SHA256",
+      "ok": true,
+      "count": 2040
+    }
+  ],
+  "source_totals": {
+    "IP": [
+      8,
+      8
+    ],
+    "Domain": [
+      3,
+      3
+    ],
+    "SHA256": [
+      1,
+      1
+    ]
+  },
+  "summary": {
+    "blocklist-compare.csv": {
+      "total": 242007,
+      "reported": 145668,
+      "country": 26146
+    },
+    "blocklist-compare-private.csv": {
+      "total": 1479,
+      "reported": 4,
+      "country": 1384
+    }
+  }
+}

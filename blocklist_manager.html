@@ -14,83 +14,152 @@
   #banner { padding:8px 12px; border-radius:6px; margin-top:8px; }
   #banner.admin { background:#dafbe1; border:1px solid #4ac26b; }
   #banner.view { background:#fff8c5; border:1px solid #d4a72c; }
-  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
   input, select, button { font:inherit; padding:4px 8px; border:1px solid var(--bd); border-radius:6px; background:#fff; }
   button { cursor:pointer; } button:disabled { opacity:.5; cursor:default; }
+  button.primary { background:#1f883d; color:#fff; border-color:#1a7f37; font-weight:600; }
   #q { flex:1; min-width:260px; }
+  .tablewrap { overflow:auto; max-height:75vh; border:1px solid var(--bd); }
   table { border-collapse:collapse; width:100%; background:#fff; }
   th, td { border:1px solid var(--bd); padding:4px 8px; text-align:left; vertical-align:middle; }
-  th { background:#eaeef2; position:sticky; top:0; }
+  thead tr:first-child th { background:#eaeef2; position:sticky; top:0; z-index:2; cursor:pointer; user-select:none; white-space:nowrap; }
+  thead tr.filters th { background:#f6f8fa; position:sticky; top:31px; z-index:2; padding:2px 4px; }
+  thead tr.filters input, thead tr.filters select { width:100%; box-sizing:border-box; padding:2px 4px; font-size:12px; min-width:60px; }
+  th .arrow { color:var(--muted); font-size:11px; }
   td.val { font-family:ui-monospace,monospace; word-break:break-all; }
-  td.note input { width:100%; box-sizing:border-box; }
+  td.note input { width:100%; box-sizing:border-box; min-width:160px; }
+  td.cmp { font-size:12px; white-space:nowrap; }
   .s-派送 { color:var(--ok); background:#dafbe1; } .s-停用 { color:var(--bad); background:#ffebe9; } .s-誤判 { color:var(--warn); background:#fff8c5; }
   .c-IP { background:#ddf4ff; } .c-Domain { background:#fbefff; } .c-SHA256 { background:#fff1e5; }
   .l-黑名單 { background:#eaeef2; } .l-第三方 { background:#f0e2d0; } .l-白名單 { background:#fff; }
   tr.c-IP td.val { border-left:4px solid #0969da; } tr.c-Domain td.val { border-left:4px solid #8250df; } tr.c-SHA256 td.val { border-left:4px solid #bc4c00; }
   tr.c-IP { background:#f5fbff; } tr.c-Domain { background:#fcf7ff; } tr.c-SHA256 { background:#fffaf5; }
+  tr.dirty td { background:#fff8c5 !important; } tr.sel td.val { outline:2px solid #0969da; outline-offset:-2px; }
   .badge { display:inline-block; padding:0 6px; margin:1px 2px; border-radius:10px; border:1px solid var(--bd); }
+  .rep { color:#fff; background:var(--bad); border-color:var(--bad); } .norep { color:var(--ok); }
   select.s-派送, select.s-停用, select.s-誤判, select.c-IP, select.c-Domain, select.c-SHA256, select.l-黑名單, select.l-第三方, select.l-白名單 { font-weight:600; }
   .legend { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:6px 0; font-size:13px; }
-  .hint { padding:8px 12px; border-radius:6px; background:#fff8c5; border:1px solid #d4a72c; margin:8px 0; }
+  .help { width:100%; border-collapse:collapse; margin:8px 0; font-size:13px; }
+  .help td, .help th { border:1px solid var(--bd); padding:4px 8px; background:#fff; position:static; cursor:default; }
   input.need { border-color:var(--bad); background:#fff5f5; }
   .muted { color:var(--muted); } .tag { font-size:12px; color:var(--muted); }
-  details { margin:12px 0; } #msg { min-height:1.5em; }
+  .src { font-size:12px; color:var(--muted); word-break:break-all; }
+  details { margin:8px 0; } #msg { min-height:1.5em; }
   #msg.err { color:var(--bad); }
+  .panel { background:#fff; border:1px solid var(--bd); border-radius:6px; padding:8px 12px; margin-bottom:8px; }
+  #pendingBar { position:sticky; top:0; z-index:5; background:#fff8c5; border:1px solid #d4a72c; }
+  #batchBar { background:#ddf4ff; border-color:#54aeff; }
 </style>
 </head>
 <body>
 <header>
   <h1>黑白名單查詢與管理</h1>
-  <div class="muted">派送＝正常輸出到黑名單　停用＝暫時排除，之後確認　誤判＝確認誤判，永久排除</div>
   <div id="banner" class="view">載入中…</div>
   <details id="ghBox"><summary id="ghSum">GitHub 管理登入（可直接在網頁修改派送／停用／誤判）</summary>
     <div class="bar" style="margin-top:8px">
-      <input id="ghTok" type="password" placeholder="Fine-grained token（FG-blocklist：Contents 讀寫）" size="48" autocomplete="off">
+      <input id="ghTok" type="password" placeholder="Fine-grained token（FG-blocklist：Contents 讀寫；立即比對另需 Actions 讀寫）" size="56" autocomplete="off">
       <label><input id="ghRemember" type="checkbox"> 記住此裝置</label>
       <button id="ghLogin">登入</button>
       <button id="ghLogout">登出</button>
     </div>
-    <div class="muted">token 只存在此瀏覽器，直接呼叫 api.github.com 讀寫私人主倉的 Exclude_blocklist-*.csv，不經其他伺服器。</div>
+    <div class="muted">token 只存在此瀏覽器，直接呼叫 api.github.com 讀寫私人主倉，不經其他伺服器。批次修改會合併成一個 commit。</div>
   </details>
 </header>
 <main>
+  <details open><summary><b>狀態說明：派送／停用／誤判 差在哪裡？</b></summary>
+    <table class="help">
+      <tr><th>狀態</th><th>意思</th><th>FortiGate</th><th>來源再出現時</th><th>何時使用</th><th>註解</th></tr>
+      <tr><td><span class="badge s-派送">派送</span></td><td>正常封鎖</td><td>會輸出</td><td>照常輸出</td><td>確認是威脅，或改回封鎖</td><td>選填</td></tr>
+      <tr><td><span class="badge s-停用">停用</span></td><td><b>暫時</b>不封鎖，待查證</td><td>不輸出</td><td>仍不輸出，直到改回派送或誤判</td><td>不確定、影響業務需先放行、等待查證；會顯示已停用天數，提醒定期複查</td><td>建議填寫</td></tr>
+      <tr><td><span class="badge s-誤判">誤判</span></td><td><b>確認</b>不是威脅，永久排除</td><td>不輸出</td><td>永遠不輸出（OneDrive／第三方都加不回）</td><td>已查證為員工住家、行動網路、合作廠商等</td><td><b>必填原因</b></td></tr>
+    </table>
+    <div class="muted">停用與誤判都寫入 Exclude_blocklist-*.csv，差別在「是否還要複查」。來源原始資料都不會被刪除，改回派送後下次更新自動加回。比對欄位（國別、第三方通報、比對備註）由比對程式自動產生，人工狀態不會影響比對結果，比對結果也不會自動改變人工狀態。</div>
+  </details>
+
+  <div class="panel" id="cmpPanel"><span id="cmpInfo">比對資料載入中…</span> <button id="cmpRun" hidden>立即比對</button></div>
+
   <div class="bar">
-    <input id="q" type="search" placeholder="查詢 值 / 註解（IP 可輸入單一位址，會比對包含它的 CIDR）">
-    <select id="fCat" data-prefix="c-"><option value="">全部類別</option><option class="c-IP">IP</option><option class="c-Domain">Domain</option><option class="c-SHA256">SHA256</option></select>
-    <select id="fList" data-prefix="l-"><option value="">全部清單</option><option class="l-黑名單">黑名單</option><option class="l-第三方">第三方</option><option class="l-白名單">白名單</option></select>
-    <select id="fStatus" data-prefix="s-"><option value="">全部狀態</option><option class="s-派送">派送</option><option class="s-停用">停用</option><option class="s-誤判">誤判</option></select>
+    <input id="q" type="search" placeholder="全文查詢：值／註解／國別／通報來源（IP 可輸入單一位址，會比對包含它的 CIDR）">
+    <label>每頁 <select id="pageSize"><option>100</option><option selected>500</option><option>2000</option><option>5000</option></select></label>
+    <button id="exportBtn">匯出 CSV（目前篩選結果）</button>
+    <button id="clearFilters">清除篩選</button>
   </div>
   <div class="legend">
     類別：<span class="badge c-IP">IP</span><span class="badge c-Domain">Domain</span><span class="badge c-SHA256">SHA256</span>
     　清單：<span class="badge l-黑名單">黑名單</span><span class="badge l-第三方">第三方</span><span class="badge l-白名單">白名單</span>
     　狀態：<span class="badge s-派送">派送</span><span class="badge s-停用">停用</span><span class="badge s-誤判">誤判</span>
+    　<span class="muted">點欄位標題排序（再點一次反向）；第二列輸入條件篩選，可用「!」排除、「,」多值，例如國別「TW,CN」、「!TW」</span>
   </div>
-  <div class="hint"><b>誤判說明：</b>狀態選「誤判」並按「儲存」，會把該筆寫入排除名單（Exclude_blocklist-*.csv），之後每次更新都會從黑名單移除，來源無法再加回。<b>請務必在 B 註解欄輸入說明</b>（例如：浮動行動網路、員工住家、合作廠商），方便日後查核；未填註解無法儲存誤判。</div>
   <div id="msg"></div>
+
   <details id="addBox"><summary>新增一筆（尚未在清單中的值，例如預先標記誤判）</summary>
     <div class="bar" style="margin-top:8px">
       <select id="aCat" data-prefix="c-" class="c-IP"><option class="c-IP">IP</option><option class="c-Domain">Domain</option><option class="c-SHA256">SHA256</option></select>
-      <input id="aVal" placeholder="值" size="40">
+      <input id="aVal" placeholder="值（可一次貼多行，每行一筆）" size="40">
       <input id="aNote" placeholder="註解（誤判必填，說明原因）" size="40">
       <select id="aStatus" data-prefix="s-" class="s-誤判"><option class="s-誤判">誤判</option><option class="s-停用">停用</option><option class="s-派送">派送</option></select>
       <button id="aBtn">新增</button>
     </div>
   </details>
-  <div class="muted" id="count"></div>
+
+  <div class="panel" id="pendingBar" hidden>
+    <b id="pendingCount"></b>
+    <button id="saveAll" class="primary">全部儲存</button>
+    <button id="discardAll">放棄變更</button>
+    <span class="muted">直接在表格中修改多筆狀態／註解，最後一次儲存。</span>
+  </div>
+  <div class="panel" id="batchBar" hidden>
+    <b id="selCount"></b>
+    批次設定：
+    <select id="bStatus"><option value="">（狀態不變）</option><option class="s-派送">派送</option><option class="s-停用">停用</option><option class="s-誤判">誤判</option></select>
+    <select id="bMode"><option value="keep">（註解不變）</option><option value="replace">註解改為</option><option value="append">註解附加</option><option value="clear">清空註解</option></select>
+    <input id="bNote" placeholder="註解內容" size="30">
+    <button id="bApply">套用到已選</button>
+    <button id="bClear">取消選取</button>
+    <span class="muted">套用後仍需按「全部儲存」。白名單項目會略過。</span>
+  </div>
+
+  <div class="bar"><span class="muted" id="count"></span> <button id="selAll" hidden>選取全部符合的項目</button></div>
+  <div class="tablewrap">
   <table>
-    <thead><tr><th>A 值</th><th>B 註解</th><th>C 類別</th><th>D 清單</th><th>E 狀態</th><th></th></tr></thead>
+    <thead>
+      <tr id="heads">
+        <th data-col="sel" title="選取本頁"><input type="checkbox" id="selPage"></th>
+        <th data-col="value">A 值 <span class="arrow"></span></th>
+        <th data-col="note">B 註解 <span class="arrow"></span></th>
+        <th data-col="cat">C 類別 <span class="arrow"></span></th>
+        <th data-col="list">D 清單 <span class="arrow"></span></th>
+        <th data-col="status">E 狀態 <span class="arrow"></span></th>
+        <th data-col="country">F 國別 <span class="arrow"></span></th>
+        <th data-col="reported">G 第三方通報 <span class="arrow"></span></th>
+        <th data-col="remark">H 比對備註 <span class="arrow"></span></th>
+      </tr>
+      <tr class="filters">
+        <th></th>
+        <th><input data-f="value" placeholder="篩選值"></th>
+        <th><input data-f="note" placeholder="篩選註解"></th>
+        <th><select data-f="cat"><option value="">全部</option><option>IP</option><option>Domain</option><option>SHA256</option></select></th>
+        <th><select data-f="list"><option value="">全部</option><option>黑名單</option><option>第三方</option><option>白名單</option></select></th>
+        <th><select data-f="status"><option value="">全部</option><option>派送</option><option>停用</option><option>誤判</option><option value="排除">停用＋誤判</option><option value="dirty">未儲存</option></select></th>
+        <th><input data-f="country" placeholder="TW,CN / !TW"></th>
+        <th><select data-f="reported"><option value="">全部</option><option value="y">已通報</option><option value="n">未通報</option><option value="2">通報 ≥2</option><option value="3">通報 ≥3</option><option value="none">未比對</option></select></th>
+        <th><input data-f="remark" placeholder="例如 cins"></th>
+      </tr>
+    </thead>
     <tbody id="rows"></tbody>
   </table>
+  </div>
 </main>
 <script>
 "use strict";
 const CATS = ["IP", "Domain", "SHA256"];
 const STATUSES = ["派送", "停用", "誤判"];
-const MAX_ROWS = 500;
 const LOCAL_KEY = "blocklist-manager-local-v1";
 const TOKEN_KEY = "blocklist-manager-gh-token";
 const GH_REPO = "TWFGRick/FG-blocklist";
 const GH_BRANCH = "FG-blocklist";
+const COMPARE_WORKFLOW = "compare-blocklist.yml";
+const MAX_BATCH = 5000; // same limit as manager_server.MAX_BATCH
 const EXCLUDE_FILES = { IP: "Exclude_blocklist-IP.csv", Domain: "Exclude_blocklist-Domain.csv", SHA256: "Exclude_blocklist-SHA256.csv" };
 const NOTES_FILE = "Notes_blocklist.json";
 // priv = only in the private main repo; read through the GitHub API when logged in.
@@ -104,8 +173,16 @@ const SOURCES = [
   { file: "Whitelist-IP.csv", cat: "IP", list: "白名單", priv: true },
   { file: "Whitelist-Domain.csv", cat: "Domain", list: "白名單", priv: true },
 ];
+const COMPARE_FILES = [{ file: "blocklist-compare.csv" }, { file: "blocklist-compare-private.csv", priv: true }];
+const COMPARE_META = "blocklist-compare-meta.json";
+const ORDER = { 停用: 0, 誤判: 1, 派送: 2, "": 3 };
 const $ = (id) => document.getElementById(id);
-const state = { admin: false, mode: "view", rows: new Map(), local: {} };
+const state = {
+  admin: false, mode: "view", rows: new Map(), local: {}, meta: null,
+  pending: new Map(), selected: new Set(), hits: [], sort: { col: "", dir: 1 },
+};
+let regionNames = null;
+try { regionNames = new Intl.DisplayNames(["zh-Hant"], { type: "region" }); } catch { /* old browser */ }
 
 function keyOf(cat, v) {
   v = v.trim();
@@ -113,6 +190,7 @@ function keyOf(cat, v) {
   if (cat === "Domain") return v.toLowerCase().replace(/\.+$/, "");
   return v;
 }
+function rowKey(r) { return r.cat + "|" + keyOf(r.cat, r.value); }
 function splitLine(line) {
   let t = line.trim().replace(/,$/, "").trim();
   if (t.startsWith('"')) { const e = t.indexOf('"', 1); t = (e > 1 ? t.slice(1, e) : t.slice(1)).trim(); }
@@ -125,7 +203,10 @@ function splitLine(line) {
 function getRow(cat, value) {
   const k = cat + "|" + keyOf(cat, value);
   let r = state.rows.get(k);
-  if (!r) { r = { cat, value, lists: new Set(), status: "派送", date: "", note: "", srcNote: "" }; state.rows.set(k, r); }
+  if (!r) {
+    r = { cat, value, lists: new Set(), status: "派送", date: "", note: "", srcNote: "", cmp: false, country: "", rc: 0, rby: "" };
+    state.rows.set(k, r);
+  }
   return r;
 }
 function ipv4Int(s) {
@@ -141,6 +222,33 @@ function cidrContains(cidr, ip) {
   const start = Math.floor(b / size) * size;
   return ip >= start && ip < start + size;
 }
+function isWhiteOnly(r) { return r.lists.has("白名單") && r.lists.size === 1; }
+function view(r) {
+  const p = state.pending.get(rowKey(r));
+  return p ? { status: p.status, note: p.note } : { status: r.status, note: r.note };
+}
+function countryText(code) {
+  if (!code) return "";
+  if (code === "MIXED") return "跨國";
+  try { return regionNames ? regionNames.of(code) : code; } catch { return code; }
+}
+function remarkOf(r) {
+  const m = state.meta;
+  if (!m) return "";
+  if (!r.cmp) return "[未比對]";
+  const [ok, total] = (m.source_totals && m.source_totals[r.cat]) || [0, 0];
+  let s = r.country ? `[${r.country}]` : "";
+  if (r.rc) s += `[通報${r.rc}:${r.rby}]`;
+  else if (!ok) s += "[通報未知:來源全部失敗]";
+  else if (ok < total) s += `[未通報${ok}/${total}來源]`;
+  else s += "[未通報]";
+  return s + `[已比對${m.stamp || ""}]`;
+}
+function daysSince(d) {
+  if (!d) return null;
+  const t = Date.parse(d + "T00:00:00");
+  return Number.isNaN(t) ? null : Math.floor((Date.now() - t) / 86400000);
+}
 
 async function loadText(url) {
   try {
@@ -153,36 +261,28 @@ function ghToken() { return sessionStorage.getItem(TOKEN_KEY) || localStorage.ge
 function ghHeaders(token) {
   return { Authorization: "Bearer " + (token || ghToken()), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
 }
-function b64encode(text) {
-  const bytes = new TextEncoder().encode(text);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
 function ghError(r, what) {
   const hint = r.status === 401 ? "，token 無效或已過期" : (r.status === 403 || r.status === 404) ? "，token 權限不足" : "";
   const e = new Error(`${what} 失敗（HTTP ${r.status}${hint}）`);
   e.status = r.status;
   return e;
 }
-async function ghGet(path) {
-  const url = `https://api.github.com/repos/${GH_REPO}/contents/${path}?ref=${GH_BRANCH}`;
-  const meta = await fetch(url, { headers: { ...ghHeaders(), Accept: "application/vnd.github.object" }, cache: "no-store" });
-  if (meta.status === 404) return { text: "", sha: null };
-  if (!meta.ok) throw ghError(meta, "讀取 " + path);
-  const sha = (await meta.json()).sha;
+async function ghGet(path, ref = GH_BRANCH) {
+  const url = `https://api.github.com/repos/${GH_REPO}/contents/${path}?ref=${encodeURIComponent(ref)}`;
   // Raw media type also works for files over 1 MB, where the JSON content field is empty.
   const r = await fetch(url, { headers: { ...ghHeaders(), Accept: "application/vnd.github.raw" }, cache: "no-store" });
+  if (r.status === 404) return { text: "" };
   if (!r.ok) throw ghError(r, "讀取 " + path);
-  return { text: await r.text(), sha };
+  return { text: await r.text() };
 }
-async function ghPut(path, text, sha, message) {
-  const body = { message, content: b64encode(text), branch: GH_BRANCH };
-  if (sha) body.sha = sha;
-  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/contents/${path}`, {
-    method: "PUT", headers: { ...ghHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body),
+async function ghApi(path, method = "GET", body) {
+  const r = await fetch(`https://api.github.com/repos/${GH_REPO}/${path}`, {
+    method, cache: "no-store",
+    headers: { ...ghHeaders(), "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (!r.ok) throw ghError(r, "寫入 " + path);
+  if (!r.ok) throw ghError(r, method + " " + path.split("/")[0]);
+  return r.status === 204 ? null : r.json();
 }
 function primaryToken(line) {
   let t = line.trim().replace(/,+$/, "").trim();
@@ -211,7 +311,7 @@ function notesJson(notes) {
   const sorted = (o) => Object.fromEntries(Object.keys(o).sort().map((k) => [k, o[k]]));
   return JSON.stringify(Object.fromEntries([...CATS].sort().map((c) => [c, sorted(notes[c])])), null, 2) + "\n";
 }
-// Same rules as manager_server.save_entry.
+// Same rules as manager_server._apply_entry.
 function applyExclude(text, cat, value, status, note, today) {
   const lines = text.split(/\r?\n/);
   if (lines.length && lines[lines.length - 1] === "") lines.pop();
@@ -244,13 +344,14 @@ function normalizeValue(cat, v) {
   if (!v || /[\s#]/.test(v)) throw new Error("值不可為空，也不可含空白或 #");
   if (cat === "SHA256") {
     v = v.toLowerCase();
-    if (!/^[0-9a-f]{64}$/.test(v)) throw new Error("SHA256 必須為 64 字元十六進位");
+    if (!/^[0-9a-f]{64}$/.test(v)) throw new Error(`SHA256 必須為 64 字元十六進位：${v}`);
   } else if (cat === "Domain") {
     v = v.toLowerCase().replace(/\.+$/, "");
-    if (!/^(\*\.)?[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/.test(v)) throw new Error("網域格式不正確");
-  } else if (!isIp(v)) throw new Error("IP/CIDR 格式不正確");
+    if (!/^(\*\.)?[a-z0-9_]([a-z0-9_.-]*[a-z0-9_])?$/.test(v)) throw new Error(`網域格式不正確：${v}`);
+  } else if (!isIp(v)) throw new Error(`IP/CIDR 格式不正確：${v}`);
   return v;
 }
+function cleanNote(n) { return String(n || "").split(/\s+/).filter(Boolean).join(" "); }
 async function ghState() {
   const exclude = {};
   for (const cat of CATS) {
@@ -259,26 +360,43 @@ async function ghState() {
   }
   return { exclude, notes: parseNotes((await ghGet(NOTES_FILE)).text) };
 }
-async function ghSave(cat, rawValue, status, rawNote) {
-  const value = normalizeValue(cat, rawValue);
-  const note = rawNote.split(/\s+/).filter(Boolean).join(" ");
+// Every change in the batch lands in one commit (Git Data API), so a half-applied save cannot happen.
+async function ghBatchSave(entries) {
   const today = new Date().toLocaleDateString("sv-SE");
   for (let attempt = 0; ; attempt++) {
     try {
-      const ex = await ghGet(EXCLUDE_FILES[cat]);
-      const res = applyExclude(ex.text, cat, value, status, note, today);
-      if (res.text !== ex.text) await ghPut(EXCLUDE_FILES[cat], res.text, ex.sha, `manager: ${value} -> ${status}`);
-      const nf = await ghGet(NOTES_FILE);
-      const notes = parseNotes(nf.text);
-      const k = keyOf(cat, value);
-      if (status === "派送" && note) notes[cat][k] = note; else delete notes[cat][k];
-      const out = notesJson(notes);
-      const hasNotes = CATS.some((c) => Object.keys(notes[c]).length);
-      if ((nf.sha || hasNotes) && out !== nf.text) await ghPut(NOTES_FILE, out, nf.sha, `manager: note ${value}`);
-      return res.entry;
+      const head = (await ghApi(`git/ref/heads/${GH_BRANCH}`)).object.sha;
+      const baseTree = (await ghApi(`git/commits/${head}`)).tree.sha;
+      const files = {};
+      const read = async (p) => {
+        if (!files[p]) { const t = (await ghGet(p, head)).text; files[p] = { orig: t, text: t }; }
+        return files[p];
+      };
+      const notesFile = await read(NOTES_FILE);
+      const notes = parseNotes(notesFile.text);
+      const results = [];
+      for (const e of entries) {
+        const f = await read(EXCLUDE_FILES[e.cat]);
+        const res = applyExclude(f.text, e.cat, e.value, e.status, e.note, today);
+        f.text = res.text;
+        const k = keyOf(e.cat, e.value);
+        if (e.status === "派送" && e.note) notes[e.cat][k] = e.note; else delete notes[e.cat][k];
+        results.push(res.entry);
+      }
+      if (notesFile.orig || CATS.some((c) => Object.keys(notes[c]).length)) notesFile.text = notesJson(notes);
+      const tree = Object.entries(files).filter(([, f]) => f.text !== f.orig)
+        .map(([path, f]) => ({ path, mode: "100644", type: "blob", content: f.text }));
+      if (!tree.length) return results;
+      const message = entries.length === 1
+        ? `manager: ${entries[0].value} -> ${entries[0].status}`
+        : `manager: batch update ${entries.length} entries`;
+      const newTree = await ghApi("git/trees", "POST", { base_tree: baseTree, tree });
+      const commit = await ghApi("git/commits", "POST", { message, tree: newTree.sha, parents: [head] });
+      await ghApi(`git/refs/heads/${GH_BRANCH}`, "PATCH", { sha: commit.sha, force: false });
+      return results;
     } catch (e) {
-      // 409/422 = a workflow committed in between; re-read once and retry.
-      if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
+      // 409/422 = a workflow committed in between; re-read and retry.
+      if (attempt < 2 && (e.status === 409 || e.status === 422)) continue;
       throw e;
     }
   }
@@ -286,6 +404,8 @@ async function ghSave(cat, rawValue, status, rawNote) {
 
 async function load() {
   state.rows.clear();
+  state.pending.clear();
+  state.selected.clear();
   let api = null;
   // manager_server.py runs on loopback or a Codespaces forwarded port; skip the probe on GitHub Pages.
   if (["127.0.0.1", "localhost", "[::1]"].includes(location.hostname) || location.hostname.endsWith(".app.github.dev")) {
@@ -301,14 +421,19 @@ async function load() {
   state.admin = state.mode !== "view";
   try { state.local = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}"); } catch { state.local = {}; }
 
-  const fromGh = (file) => ghGet(file).then((f) => f.text, () => null);
-  const texts = await Promise.all(SOURCES.map(async (s) => {
+  const fromGh = (file) => ghGet(file).then((f) => f.text || null, () => null);
+  const fetchFile = async (s) => {
     if (s.priv && state.mode === "view") return null;
     if (s.priv && state.mode === "github") return fromGh(s.file);
     // Opened outside Pages/local server (e.g. file:// from the main repo): read from the main repo via API.
     const t = await loadText(s.file);
     return t === null && state.mode === "github" ? fromGh(s.file) : t;
-  }));
+  };
+  const [texts, cmpTexts, metaText] = await Promise.all([
+    Promise.all(SOURCES.map(fetchFile)),
+    Promise.all(COMPARE_FILES.map(fetchFile)),
+    fetchFile({ file: COMPARE_META }),
+  ]);
   const missing = [];
   SOURCES.forEach((s, i) => {
     if (texts[i] === null) { if (!s.priv || state.mode !== "view") missing.push(s.file); return; }
@@ -340,6 +465,17 @@ async function load() {
     }
   }
 
+  try { state.meta = metaText ? JSON.parse(metaText) : null; } catch { state.meta = null; }
+  for (const text of cmpTexts) {
+    if (!text) continue;
+    const lines = text.split(/\r?\n/);
+    for (let i = 1; i < lines.length; i++) {
+      const [cat, value, country, rc, rby] = lines[i].split(",");
+      const r = value && state.rows.get(cat + "|" + keyOf(cat, value));
+      if (r) Object.assign(r, { cmp: true, country: country || "", rc: +rc || 0, rby: rby || "" });
+    }
+  }
+
   const b = $("banner");
   b.className = state.admin ? "admin" : "view";
   b.textContent = {
@@ -350,120 +486,336 @@ async function load() {
   $("addBox").hidden = !state.admin;
   $("ghBox").hidden = state.mode === "local";
   $("ghSum").textContent = state.mode === "github" ? "GitHub 已登入（展開可登出）" : "GitHub 管理登入（可直接在網頁修改派送／停用／誤判）";
+  renderMeta();
   if (missing.length) msg("無法讀取：" + missing.join("、"), true);
   render();
 }
 
+function renderMeta() {
+  const m = state.meta;
+  $("cmpRun").hidden = !state.admin;
+  if (!m) { $("cmpInfo").textContent = "尚無比對資料（國別／第三方通報）。管理者可按「立即比對」，或等每日排程。"; return; }
+  const ok = m.sources.filter((s) => s.ok).length;
+  const failed = m.sources.filter((s) => !s.ok).map((s) => s.id);
+  const when = new Date(m.compared_at).toLocaleString("zh-TW", { hour12: false });
+  $("cmpInfo").textContent = `最後比對：${when}｜第三方情資來源 ${ok}/${m.sources.length} 成功`
+    + (failed.length ? `（失敗：${failed.join("、")}）` : "")
+    + `｜國別：${m.geoip.ok ? m.geoip.provider + " " + m.geoip.version : "取得失敗"}`
+    + "｜每日自動比對一次";
+  $("cmpInfo").title = m.sources.map((s) => `${s.id}：${s.name}${s.ok ? "（" + s.count + " 筆）" : "（失敗）"}`).join("\n");
+}
+
 function msg(text, err) { const m = $("msg"); m.textContent = text; m.className = err ? "err" : ""; }
 
-function matches(r, q, qIp) {
-  if (!q) return true;
-  const hay = (r.value + " " + r.note + " " + r.srcNote).toLowerCase();
-  if (hay.includes(q)) return true;
-  return qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp);
+function filterValues() {
+  const f = {};
+  for (const el of document.querySelectorAll("[data-f]")) f[el.dataset.f] = el.value.trim().toLowerCase();
+  return f;
+}
+function textMatch(hay, cond) {
+  if (!cond) return true;
+  const neg = cond.startsWith("!");
+  const terms = (neg ? cond.slice(1) : cond).split(",").map((s) => s.trim()).filter(Boolean);
+  if (!terms.length) return true;
+  const hit = terms.some((t) => hay.includes(t));
+  return neg ? !hit : hit;
+}
+function sortKey(r, col) {
+  const v = view(r);
+  switch (col) {
+    case "value": {
+      const n = r.cat === "IP" ? ipv4Int(r.value.split("/")[0]) : null;
+      return n === null ? r.value.toLowerCase() : String(n).padStart(10, "0");
+    }
+    case "note": return (v.note || r.srcNote).toLowerCase();
+    case "cat": return r.cat;
+    case "list": return [...r.lists].join(",");
+    case "status": return ORDER[isWhiteOnly(r) ? "" : v.status];
+    case "country": return r.country || "~";
+    case "reported": return r.cmp ? -r.rc : 1;
+    case "remark": return remarkOf(r);
+    default: return 0;
+  }
 }
 function render() {
   const q = $("q").value.trim().toLowerCase();
   const qIp = ipv4Int(q);
-  const fc = $("fCat").value, fl = $("fList").value, fs = $("fStatus").value;
-  const order = { 停用: 0, 誤判: 1, 派送: 2 };
+  const f = filterValues();
   const hits = [];
   for (const r of state.rows.values()) {
-    const isWhite = r.lists.has("白名單");
-    const status = isWhite && r.lists.size === 1 ? "" : r.status;
-    if (fc && r.cat !== fc) continue;
-    if (fl && !r.lists.has(fl) && !(fl === "黑名單" && r.status !== "派送" && !r.lists.size)) continue;
-    if (fs && status !== fs) continue;
-    if (!matches(r, q, qIp)) continue;
+    const v = view(r);
+    const status = isWhiteOnly(r) ? "" : v.status;
+    if (f.cat && r.cat.toLowerCase() !== f.cat) continue;
+    if (f.list && ![...r.lists].some((l) => l.toLowerCase() === f.list) && !(f.list === "黑名單" && status !== "派送" && !r.lists.size)) continue;
+    if (f.status === "dirty") { if (!state.pending.has(rowKey(r))) continue; }
+    else if (f.status === "排除") { if (status !== "停用" && status !== "誤判") continue; }
+    else if (f.status && status !== f.status) continue;
+    if (f.reported) {
+      if (f.reported === "none" ? r.cmp : !r.cmp) continue;
+      if (f.reported === "y" && !r.rc) continue;
+      if (f.reported === "n" && r.rc) continue;
+      if (/^\d$/.test(f.reported) && r.rc < +f.reported) continue;
+    }
+    if (!textMatch(r.value.toLowerCase(), f.value)) continue;
+    if (!textMatch((v.note + " " + r.srcNote).toLowerCase(), f.note)) continue;
+    if (f.country && !textMatch((r.country + " " + countryText(r.country)).toLowerCase() || "-", f.country)) continue;
+    if (f.remark && !textMatch(remarkOf(r).toLowerCase(), f.remark)) continue;
+    if (q) {
+      const hay = (r.value + " " + v.note + " " + r.srcNote + " " + r.country + " " + r.rby).toLowerCase();
+      if (!hay.includes(q) && !(qIp !== null && r.cat === "IP" && r.value.includes("/") && cidrContains(r.value, qIp))) continue;
+    }
     hits.push(r);
   }
-  hits.sort((a, b) => (order[a.status] - order[b.status]) || a.cat.localeCompare(b.cat) || a.value.localeCompare(b.value));
-  $("count").textContent = `符合 ${hits.length} 筆` + (hits.length > MAX_ROWS ? `，僅顯示前 ${MAX_ROWS} 筆，請縮小查詢條件` : "");
+  const { col, dir } = state.sort;
+  if (col) {
+    const keyed = hits.map((r) => [sortKey(r, col), r]);
+    keyed.sort((a, b) => (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : 0));
+    hits.splice(0, hits.length, ...keyed.map((x) => x[1]));
+  } else {
+    hits.sort((a, b) => (ORDER[view(a).status] - ORDER[view(b).status]) || a.cat.localeCompare(b.cat) || a.value.localeCompare(b.value));
+  }
+  state.hits = hits;
+  for (const th of document.querySelectorAll("#heads th[data-col]")) {
+    const a = th.querySelector(".arrow");
+    if (a) a.textContent = th.dataset.col === col ? (dir > 0 ? "▲" : "▼") : "";
+  }
+
+  const size = +$("pageSize").value;
+  const counts = { 派送: 0, 停用: 0, 誤判: 0, rep: 0 };
+  for (const r of hits) { counts[view(r).status]++; if (r.rc) counts.rep++; }
+  $("count").textContent = `符合 ${hits.length} 筆（派送 ${counts.派送}／停用 ${counts.停用}／誤判 ${counts.誤判}｜第三方已通報 ${counts.rep}）`
+    + (hits.length > size ? `，顯示前 ${size} 筆，可縮小條件或匯出 CSV 看全部` : "");
+  $("selAll").hidden = !state.admin || !hits.length;
+  $("selAll").textContent = `選取全部符合的 ${hits.length} 筆`;
 
   const tbody = $("rows");
-  tbody.replaceChildren();
-  for (const r of hits.slice(0, MAX_ROWS)) tbody.appendChild(rowEl(r));
+  tbody.replaceChildren(...hits.slice(0, size).map(rowEl));
+  $("selPage").checked = false;
+  updateBars();
 }
 function rowEl(r) {
+  const k = rowKey(r);
+  const v = view(r);
+  const white = isWhiteOnly(r);
   const tr = document.createElement("tr");
-  tr.className = "c-" + r.cat;
-  const td = (cls, child) => { const c = document.createElement("td"); if (cls) c.className = cls; if (child) c.append(child); tr.appendChild(c); return c; };
+  tr.className = "c-" + r.cat + (state.pending.has(k) ? " dirty" : "") + (state.selected.has(k) ? " sel" : "");
+  const td = (cls, ...children) => { const c = document.createElement("td"); if (cls) c.className = cls; c.append(...children); tr.appendChild(c); return c; };
   const badge = (cls, text) => { const s = document.createElement("span"); s.className = "badge " + cls; s.textContent = text; return s; };
+
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = state.selected.has(k);
+  cb.disabled = white;
+  cb.addEventListener("change", () => { if (cb.checked) state.selected.add(k); else state.selected.delete(k); tr.classList.toggle("sel", cb.checked); updateBars(); });
+  td("", cb);
   td("val", r.value);
 
   const note = document.createElement("input");
-  note.value = r.note || r.srcNote;
-  if (r.srcNote) note.title = "來源檔註解：" + r.srcNote;
-  note.disabled = r.lists.has("白名單") && r.lists.size === 1;
-  td("note", note);
+  note.value = v.note;
+  note.placeholder = v.status === "誤判" ? "請輸入誤判原因（必填）" : "管理註解";
+  note.disabled = white;
+  note.classList.toggle("need", v.status === "誤判" && !v.note.trim());
+  const noteTd = td("note", note);
+  if (r.srcNote) { const s = document.createElement("div"); s.className = "src"; s.textContent = "來源：" + r.srcNote; noteTd.appendChild(s); }
 
   td("", badge("c-" + r.cat, r.cat));
   const dl = td("");
   if (r.lists.size) for (const l of r.lists) dl.appendChild(badge("l-" + l, l));
   else dl.append(r.status === "派送" ? "（待下次更新加回）" : "（已排除，不在清單中）");
-  if (r.date) { const t = document.createElement("div"); t.className = "tag"; t.textContent = "標記日期 " + r.date; dl.appendChild(t); }
 
-  const sel = document.createElement("select");
-  const btn = document.createElement("button");
-  btn.textContent = "儲存";
-  btn.disabled = true;
-  if (note.disabled) {
-    td("muted", "白名單（來源 OneDrive，不可在此編輯）");
-    td("", "");
-    return tr;
+  const stTd = td("");
+  if (white) stTd.append(Object.assign(document.createElement("span"), { className: "muted", textContent: "白名單（OneDrive）" }));
+  else {
+    const sel = document.createElement("select");
+    for (const s of STATUSES) { const o = document.createElement("option"); o.textContent = s; sel.appendChild(o); }
+    sel.value = v.status;
+    sel.className = "s-" + v.status;
+    stTd.appendChild(sel);
+    if (r.date && r.status !== "派送") {
+      const d = daysSince(r.date);
+      const t = document.createElement("div");
+      t.className = "tag";
+      t.textContent = `${r.status} ${r.date}` + (r.status === "停用" && d !== null ? `（已 ${d} 天，請複查）` : "");
+      stTd.appendChild(t);
+    }
+    const change = () => {
+      setPending(r, sel.value, note.value);
+      sel.className = "s-" + sel.value;
+      note.placeholder = sel.value === "誤判" ? "請輸入誤判原因（必填）" : "管理註解";
+      note.classList.toggle("need", sel.value === "誤判" && !note.value.trim());
+      tr.classList.toggle("dirty", state.pending.has(k));
+      updateBars();
+    };
+    sel.addEventListener("change", change);
+    note.addEventListener("input", change);
   }
-  for (const s of STATUSES) { const o = document.createElement("option"); o.textContent = s; sel.appendChild(o); }
-  sel.value = r.status;
-  sel.className = "s-" + r.status;
-  td("", sel);
-  td("", btn);
-  const dirty = () => {
-    btn.disabled = false;
-    sel.className = "s-" + sel.value;
-    note.classList.toggle("need", sel.value === "誤判" && !note.value.trim());
-    if (sel.value === "誤判") note.placeholder = "請輸入誤判原因（必填）";
-  };
-  sel.addEventListener("change", dirty);
-  note.addEventListener("input", dirty);
-  btn.addEventListener("click", async () => {
-    if (sel.value === "誤判" && !note.value.trim()) { note.classList.add("need"); note.focus(); return msg("選擇「誤判」會寫入排除名單，請先在註解欄輸入說明", true); }
-    btn.disabled = true;
-    const ok = await save(r, sel.value, note.value);
-    if (!ok) btn.disabled = false;
-  });
+
+  td("cmp", r.country ? Object.assign(document.createElement("span"), { textContent: `${r.country} ${countryText(r.country)}`, title: r.country }) : "");
+  const rep = td("cmp");
+  if (r.cmp) {
+    const b = badge(r.rc ? "rep" : "norep", r.rc ? `${r.rc} 個來源` : "未通報");
+    if (r.rby) b.title = r.rby.split("/").join("\n");
+    rep.appendChild(b);
+  }
+  td("cmp", remarkOf(r));
   return tr;
 }
+function setPending(r, status, note) {
+  const k = rowKey(r);
+  if (status === r.status && cleanNote(note) === cleanNote(r.note)) state.pending.delete(k);
+  else state.pending.set(k, { status, note });
+}
+function updateBars() {
+  const n = state.pending.size;
+  $("pendingBar").hidden = !n;
+  $("pendingCount").textContent = `${n} 筆未儲存`;
+  $("saveAll").textContent = `全部儲存（${n} 筆）`;
+  const s = state.selected.size;
+  $("batchBar").hidden = !s;
+  $("selCount").textContent = `已選 ${s} 筆`;
+}
 
-async function save(r, status, note) {
+async function saveEntries(list) {
+  // list: [{ r, status, note }]
+  if (list.length > MAX_BATCH) {
+    msg(`一次最多儲存 ${MAX_BATCH} 筆，目前 ${list.length} 筆，請縮小範圍分批儲存。`, true);
+    return false;
+  }
+  const bad = list.filter((x) => x.status === "誤判" && !cleanNote(x.note));
+  if (bad.length) {
+    msg(`有 ${bad.length} 筆選「誤判」但沒有填原因，例如：${bad.slice(0, 3).map((x) => x.r.value).join("、")}。請補註解後再儲存。`, true);
+    return false;
+  }
+  let entries;
+  try {
+    entries = list.map((x) => ({ cat: x.r.cat, value: normalizeValue(x.r.cat, x.r.value), status: x.status, note: cleanNote(x.note) }));
+  } catch (e) { msg(e.message, true); return false; }
+
   if (state.mode === "github") {
-    msg("提交中…");
+    msg(`提交 ${entries.length} 筆到 GitHub…`);
     try {
-      Object.assign(r, await ghSave(r.cat, r.value, status, note));
+      const results = await ghBatchSave(entries);
+      results.forEach((res, i) => Object.assign(list[i].r, res));
     } catch (e) { msg(e.message, true); return false; }
-    msg(`已提交到 GitHub：${r.value} → ${status}。workflow 會自動套用並發布到公開倉（約 1–3 分鐘），FortiGate 依 Refresh Rate 更新。`);
+    msg(`已提交 ${entries.length} 筆到 GitHub（1 個 commit）。workflow 會自動套用並發布到公開倉（約 1–3 分鐘），FortiGate 依 Refresh Rate 更新。`);
   } else if (state.admin) {
     try {
-      const res = await fetch("api/save", {
+      const res = await fetch("api/batch-save", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ category: r.cat, value: r.value, status, note }),
+        body: JSON.stringify({ entries: entries.map((e) => ({ category: e.cat, value: e.value, status: e.status, note: e.note })) }),
       });
       const data = await res.json();
       if (!res.ok) { msg(data.error || "儲存失敗", true); return false; }
-      Object.assign(r, { status: data.entry.status, date: data.entry.date, note: data.entry.note });
+      data.entries.forEach((e, i) => Object.assign(list[i].r, { status: e.status, date: e.date, note: e.note }));
     } catch { msg("無法連線到 manager_server.py", true); return false; }
-    msg(status === "派送"
-      ? `已儲存：${r.value} 改回派送（Exclude 已移除；來源會在下次排程更新時加回）。請 commit/push。`
-      : `已儲存：${r.value} → ${status}。請 commit/push 後生效。`);
+    msg(`已儲存 ${entries.length} 筆到 Exclude_blocklist-*.csv。請 commit/push 後生效（改回派送的項目會在下次排程更新時加回）。`);
   } else {
-    const k = r.cat + "|" + keyOf(r.cat, r.value);
-    if (status === "派送" && !note.trim()) delete state.local[k]; else state.local[k] = { status, note: note.trim() };
+    for (const x of list) {
+      const k = rowKey(x.r), note = cleanNote(x.note);
+      if (x.status === "派送" && !note) delete state.local[k]; else state.local[k] = { status: x.status, note };
+      Object.assign(x.r, { status: x.status, note });
+    }
     localStorage.setItem(LOCAL_KEY, JSON.stringify(state.local));
-    Object.assign(r, { status, note: note.trim() });
-    msg(`已存在本機瀏覽器（僅註解，不影響派送）：${r.value}`);
+    msg(`已存在本機瀏覽器 ${list.length} 筆（僅註解，不影響派送）`);
   }
+  for (const x of list) state.pending.delete(rowKey(x.r));
   render();
   return true;
 }
+
+$("saveAll").addEventListener("click", async () => {
+  const list = [...state.pending].map(([k, p]) => ({ r: state.rows.get(k), ...p })).filter((x) => x.r);
+  $("saveAll").disabled = true;
+  await saveEntries(list);
+  $("saveAll").disabled = false;
+});
+$("discardAll").addEventListener("click", () => { state.pending.clear(); msg("已放棄未儲存的變更"); render(); });
+$("bApply").addEventListener("click", () => {
+  const status = $("bStatus").value, mode = $("bMode").value, text = $("bNote").value.trim();
+  if (!status && mode === "keep") return msg("請選擇要變更的狀態或註解", true);
+  if ((mode === "replace" || mode === "append") && !text) return msg("請輸入註解內容", true);
+  let n = 0;
+  for (const k of state.selected) {
+    const r = state.rows.get(k);
+    if (!r || isWhiteOnly(r)) continue;
+    const v = view(r);
+    let note = v.note;
+    if (mode === "replace") note = text;
+    else if (mode === "append") note = note ? note + " " + text : text;
+    else if (mode === "clear") note = "";
+    setPending(r, status || v.status, note);
+    n++;
+  }
+  msg(`已套用到 ${n} 筆，請檢查後按「全部儲存」。`);
+  render();
+});
+$("bClear").addEventListener("click", () => { state.selected.clear(); render(); });
+$("selAll").addEventListener("click", () => {
+  for (const r of state.hits) if (!isWhiteOnly(r)) state.selected.add(rowKey(r));
+  render();
+});
+$("selPage").addEventListener("change", () => {
+  const size = +$("pageSize").value;
+  for (const r of state.hits.slice(0, size)) {
+    if (isWhiteOnly(r)) continue;
+    if ($("selPage").checked) state.selected.add(rowKey(r)); else state.selected.delete(rowKey(r));
+  }
+  const keep = $("selPage").checked;
+  render();
+  $("selPage").checked = keep;
+});
+for (const th of document.querySelectorAll("#heads th[data-col]")) {
+  if (th.dataset.col === "sel") continue;
+  th.addEventListener("click", () => {
+    const col = th.dataset.col;
+    state.sort = state.sort.col === col ? (state.sort.dir > 0 ? { col, dir: -1 } : { col: "", dir: 1 }) : { col, dir: 1 };
+    render();
+  });
+}
+$("exportBtn").addEventListener("click", () => {
+  const esc = (s) => /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const head = ["值", "管理註解", "來源註解", "類別", "清單", "狀態", "標記日期", "國別代碼", "國別", "第三方通報數", "通報來源", "比對備註"];
+  const lines = [head.join(",")];
+  for (const r of state.hits) {
+    const v = view(r);
+    lines.push([r.value, v.note, r.srcNote, r.cat, [...r.lists].join("/"), isWhiteOnly(r) ? "" : v.status, r.date,
+      r.country, countryText(r.country), r.cmp ? String(r.rc) : "", r.rby, remarkOf(r)].map((s) => esc(String(s || ""))).join(","));
+  }
+  // BOM so Excel opens the UTF-8 file with Chinese intact.
+  const blob = new Blob(["\ufeff" + lines.join("\r\n") + "\r\n"], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `blocklist-${new Date().toLocaleDateString("sv-SE")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  msg(`已匯出 ${state.hits.length} 筆`);
+});
+$("clearFilters").addEventListener("click", () => {
+  $("q").value = "";
+  for (const el of document.querySelectorAll("[data-f]")) el.value = "";
+  state.sort = { col: "", dir: 1 };
+  render();
+});
+$("cmpRun").addEventListener("click", async () => {
+  $("cmpRun").disabled = true;
+  try {
+    if (state.mode === "local") {
+      msg("比對中（約 30 秒–2 分鐘，下載第三方情資與國別資料）…");
+      const res = await fetch("api/compare", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "比對失敗");
+      msg("比對完成，重新載入…");
+      await load();
+      msg("比對完成。結果檔 blocklist-compare*.csv 已更新，請 commit/push。");
+    } else {
+      await ghApi(`actions/workflows/${COMPARE_WORKFLOW}/dispatches`, "POST", { ref: GH_BRANCH });
+      msg("已觸發 GitHub 比對 workflow，約 2–5 分鐘後完成並發布，屆時重新整理頁面即可看到結果。");
+    }
+  } catch (e) {
+    msg(e.status === 403 || e.status === 404 ? "觸發失敗：token 需要 Actions 讀寫權限" : e.message, true);
+  }
+  $("cmpRun").disabled = false;
+});
 $("ghLogin").addEventListener("click", async () => {
   const token = $("ghTok").value.trim();
   if (!token) return msg("請輸入 token", true);
@@ -484,18 +836,24 @@ $("ghLogout").addEventListener("click", async () => {
   msg("已登出");
   await load();
 });
-
 $("aBtn").addEventListener("click", async () => {
-  const cat = $("aCat").value, value = $("aVal").value.trim();
-  if (!value) return msg("請輸入值", true);
-  if ($("aStatus").value === "誤判" && !$("aNote").value.trim()) { $("aNote").classList.add("need"); return msg("選擇「誤判」會寫入排除名單，請先在註解欄輸入說明", true); }
+  const cat = $("aCat").value, status = $("aStatus").value, note = $("aNote").value;
+  const values = $("aVal").value.split(/[\s,]+/).filter(Boolean);
+  if (!values.length) return msg("請輸入值", true);
+  if (status === "誤判" && !note.trim()) { $("aNote").classList.add("need"); return msg("選擇「誤判」會寫入排除名單，請先在註解欄輸入說明", true); }
   $("aNote").classList.remove("need");
-  const r = getRow(cat, value);
-  if (await save(r, $("aStatus").value, $("aNote").value)) { $("aVal").value = ""; $("aNote").value = ""; }
+  try { values.forEach((v) => normalizeValue(cat, v)); } catch (e) { return msg(e.message, true); }
+  if (await saveEntries(values.map((v) => ({ r: getRow(cat, normalizeValue(cat, v)), status, note })))) { $("aVal").value = ""; $("aNote").value = ""; }
 });
+// The add box takes multi-line paste; an <input> would flatten it, so convert newlines to spaces.
+$("aVal").addEventListener("paste", (e) => {
+  const t = (e.clipboardData || window.clipboardData).getData("text");
+  if (/\n/.test(t)) { e.preventDefault(); $("aVal").value = t.split(/\s+/).filter(Boolean).join(" "); }
+});
+window.addEventListener("beforeunload", (e) => { if (state.pending.size) { e.preventDefault(); e.returnValue = ""; } });
 let timer;
-for (const id of ["q", "fCat", "fList", "fStatus"]) {
-  $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 150); });
+for (const el of [$("q"), $("pageSize"), ...document.querySelectorAll("[data-f]")]) {
+  el.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(render, 200); });
 }
 for (const s of document.querySelectorAll("select[data-prefix]")) {
   s.addEventListener("change", () => { s.className = s.value ? s.dataset.prefix + s.value : ""; });
