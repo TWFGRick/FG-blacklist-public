@@ -1,6 +1,6 @@
 {
-  "compared_at": "2026-12-31T03:15:32.569609Z",
-  "stamp": "261231",
+  "compared_at": "2027-01-01T03:25:34.787502Z",
+  "stamp": "270101",
   "geoip": {
     "ok": true,
     "version": "2026-12",
@@ -28,71 +28,71 @@
       "name": "Emerging Threats Compromised",
       "category": "IP",
       "ok": true,
-      "count": 1847
+      "count": 1874
     },
     {
       "id": "cins",
       "name": "CINS Army",
       "category": "IP",
       "ok": true,
-      "count": 12057
+      "count": 12197
     },
     {
       "id": "blocklistde",
       "name": "blocklist.de All Attacks",
       "category": "IP",
       "ok": true,
-      "count": 18201
+      "count": 17932
     },
     {
       "id": "dshield",
       "name": "DShield Recommended Block List",
       "category": "IP",
       "ok": true,
-      "count": 19
+      "count": 20
     },
     {
       "id": "greensnow",
       "name": "GreenSnow",
       "category": "IP",
       "ok": true,
-      "count": 2256
+      "count": 2248
     },
     {
       "id": "ipsum",
       "name": "IPsum (3+ lists)",
       "category": "IP",
       "ok": true,
-      "count": 13935
+      "count": 13917
     },
     {
       "id": "certpl",
       "name": "CERT Polska",
       "category": "Domain",
       "ok": true,
-      "count": 129846
+      "count": 129593
     },
     {
       "id": "openphish",
       "name": "OpenPhish",
       "category": "Domain",
       "ok": true,
-      "count": 264
+      "count": 253
     },
     {
       "id": "phishingarmy",
       "name": "Phishing Army",
       "category": "Domain",
       "ok": true,
-      "count": 146890
+      "count": 146611
     },
     {
       "id": "malwarebazaar",
       "name": "abuse.ch MalwareBazaar",
       "category": "SHA256",
-      "archive_count": 86299,
+      "archive_count": 86385,
       "ok": true,
-      "count": 89099
+      "count": 90094
     }
   ],
   "source_totals": {
@@ -111,10 +111,10 @@
   },
   "summary": {
     "blocklist-compare.csv": {
-      "total": 243516,
-      "reported": 236393,
-      "country": 25856,
-      "listed": 234548
+      "total": 243576,
+      "reported": 233194,
+      "country": 25843,
+      "listed": 234604
     },
     "blocklist-compare-private.csv": {
       "total": 1479,
